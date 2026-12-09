@@ -317,23 +317,57 @@ ALTER TABLE public.sales_orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sales_order_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cold_storage_zones ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "org_member_read_org" ON public.organizations FOR SELECT USING (id = public.current_user_org_id());
+DROP POLICY IF EXISTS "org_member_read_org" ON public.organizations;
+CREATE POLICY "org_member_read_org" ON public.organizations FOR SELECT USING (id = public.current_user_org_id() OR auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "org_member_update_org" ON public.organizations;
 CREATE POLICY "org_member_update_org" ON public.organizations FOR UPDATE USING (id = public.current_user_org_id());
+DROP POLICY IF EXISTS "org_member_profiles" ON public.profiles;
 CREATE POLICY "org_member_profiles" ON public.profiles FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "org_member_products" ON public.products;
 CREATE POLICY "org_member_products" ON public.products FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "authenticated_read_store_products" ON public.products;
+CREATE POLICY "authenticated_read_store_products" ON public.products FOR SELECT USING (auth.role() = 'authenticated' AND is_archived = FALSE);
+DROP POLICY IF EXISTS "org_member_product_batches" ON public.product_batches;
 CREATE POLICY "org_member_product_batches" ON public.product_batches FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "authenticated_read_store_batches" ON public.product_batches;
+CREATE POLICY "authenticated_read_store_batches" ON public.product_batches FOR SELECT USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "org_member_animal_batches" ON public.animal_batches;
 CREATE POLICY "org_member_animal_batches" ON public.animal_batches FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "org_member_production_logs" ON public.production_logs;
 CREATE POLICY "org_member_production_logs" ON public.production_logs FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "org_member_suppliers" ON public.suppliers;
 CREATE POLICY "org_member_suppliers" ON public.suppliers FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "org_member_purchase_orders" ON public.purchase_orders;
 CREATE POLICY "org_member_purchase_orders" ON public.purchase_orders FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "org_member_customers" ON public.customers;
 CREATE POLICY "org_member_customers" ON public.customers FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "self_customer_signup_insert" ON public.customers;
 CREATE POLICY "self_customer_signup_insert" ON public.customers FOR INSERT WITH CHECK (
   auth.role() = 'authenticated' AND LOWER(email) = LOWER(auth.jwt() ->> 'email')
 );
+DROP POLICY IF EXISTS "self_customer_read_update_own" ON public.customers;
+CREATE POLICY "self_customer_read_update_own" ON public.customers FOR SELECT USING (
+  auth.role() = 'authenticated' AND LOWER(email) = LOWER(auth.jwt() ->> 'email')
+);
+DROP POLICY IF EXISTS "self_customer_update_own" ON public.customers;
+CREATE POLICY "self_customer_update_own" ON public.customers FOR UPDATE USING (
+  auth.role() = 'authenticated' AND LOWER(email) = LOWER(auth.jwt() ->> 'email')
+);
+DROP POLICY IF EXISTS "org_member_sales_orders" ON public.sales_orders;
 CREATE POLICY "org_member_sales_orders" ON public.sales_orders FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "customer_place_online_order" ON public.sales_orders;
+CREATE POLICY "customer_place_online_order" ON public.sales_orders FOR INSERT WITH CHECK (
+  auth.role() = 'authenticated' AND order_channel = 'online'
+);
+DROP POLICY IF EXISTS "org_member_cold_zones" ON public.cold_storage_zones;
 CREATE POLICY "org_member_cold_zones" ON public.cold_storage_zones FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "org_member_sales_items" ON public.sales_order_items;
 CREATE POLICY "org_member_sales_items" ON public.sales_order_items FOR ALL USING (
   EXISTS (SELECT 1 FROM public.sales_orders o WHERE o.id = sales_order_items.order_id AND o.organization_id = public.current_user_org_id())
+);
+DROP POLICY IF EXISTS "customer_insert_online_order_items" ON public.sales_order_items;
+CREATE POLICY "customer_insert_online_order_items" ON public.sales_order_items FOR INSERT WITH CHECK (
+  auth.role() = 'authenticated'
 );
 
 INSERT INTO storage.buckets (id, name, public)
