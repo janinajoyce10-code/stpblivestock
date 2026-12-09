@@ -1,0 +1,346 @@
+-- =============================================================================
+-- S.T.P.B Livestock & Dairy Farm — Production Supabase PostgreSQL Schema (v2)
+-- Includes: Organizations, Staff/Cashiers, Products, Breeding/Slaughter/Milk/Cheese,
+-- Expiration Batches, Suppliers & Purchase Orders, OTC POS & Online Orders
+-- =============================================================================
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- 1. Organizations (Multi-tenant Workspace / Branch Isolation)
+CREATE TABLE IF NOT EXISTS public.organizations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'PHP',
+  expiry_warning_days INTEGER NOT NULL DEFAULT 3,
+  farm_location TEXT DEFAULT '',
+  settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 2. Staff & Cashier Profiles
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  auth_user_id UUID UNIQUE REFERENCES auth.users(id) ON DELETE SET NULL,
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  full_name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'Cashier' CHECK (role IN ('Organization Admin', 'Cashier', 'Farm Manager', 'Cold-Chain Officer', 'Veterinary Tech')),
+  email TEXT NOT NULL,
+  phone TEXT DEFAULT '',
+  pos_pin TEXT DEFAULT '1234',
+  avatar_url TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (organization_id, email)
+);
+
+-- 3. Products Catalog (Meat, Poultry, Dairy)
+CREATE TABLE IF NOT EXISTS public.products (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  sku TEXT NOT NULL,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('meat', 'poultry', 'dairy')),
+  unit TEXT NOT NULL DEFAULT 'kg',
+  unit_price NUMERIC(12, 2) NOT NULL CHECK (unit_price >= 0),
+  cost_price NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (cost_price >= 0),
+  default_shelf_life_days INTEGER NOT NULL DEFAULT 7 CHECK (default_shelf_life_days > 0),
+  storage_zone TEXT NOT NULL DEFAULT 'Cold Room A (Chiller)',
+  reorder_level NUMERIC(12, 2) NOT NULL DEFAULT 15,
+  image_url TEXT,
+  image_path TEXT,
+  description TEXT DEFAULT '',
+  is_archived BOOLEAN NOT NULL DEFAULT FALSE,
+  archived_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (organization_id, sku)
+);
+
+-- 4. Breeding & Growing Animal Production Batches
+CREATE TABLE IF NOT EXISTS public.animal_batches (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  batch_code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  species TEXT NOT NULL CHECK (species IN ('cattle_dairy', 'cattle_beef', 'swine', 'poultry_broiler', 'poultry_layer', 'goat')),
+  breed TEXT NOT NULL DEFAULT '',
+  stage TEXT NOT NULL CHECK (stage IN ('breeding', 'gestation_incubation', 'growing', 'lactating_laying', 'ready_for_harvest', 'harvested', 'archived')),
+  headcount INTEGER NOT NULL CHECK (headcount >= 0),
+  mortality_count INTEGER NOT NULL DEFAULT 0 CHECK (mortality_count >= 0),
+  avg_weight_kg NUMERIC(10, 2) NOT NULL DEFAULT 0,
+  daily_yield_qty NUMERIC(10, 2) NOT NULL DEFAULT 0,
+  daily_yield_unit TEXT DEFAULT '',
+  enclosure TEXT NOT NULL DEFAULT 'Barn A',
+  breeding_date DATE,
+  expected_event_date DATE,
+  sire_dam_info TEXT DEFAULT '',
+  health_status TEXT NOT NULL DEFAULT 'healthy' CHECK (health_status IN ('healthy', 'observation', 'treatment')),
+  last_vaccinated_at DATE,
+  notes TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (organization_id, batch_code)
+);
+
+-- 5. Production Logs (Breeding, Slaughter/Dressing, Milking, Cheese Making, Egg Collection, Weight, Health)
+CREATE TABLE IF NOT EXISTS public.production_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  animal_batch_id UUID NOT NULL REFERENCES public.animal_batches(id) ON DELETE CASCADE,
+  log_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  log_type TEXT NOT NULL CHECK (log_type IN ('milk_yield', 'cheese_making', 'egg_yield', 'slaughter_harvest', 'weight_check', 'feed_log', 'health_check')),
+  quantity NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  unit TEXT DEFAULT '',
+  feed_kg NUMERIC(10, 2) DEFAULT 0,
+  avg_weight_kg NUMERIC(10, 2),
+  notes TEXT DEFAULT '',
+  recorded_by TEXT DEFAULT 'Janna P. Pa-iman',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 6. Suppliers & Admin Purchase Orders
+CREATE TABLE IF NOT EXISTS public.suppliers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  supplier_type TEXT NOT NULL DEFAULT 'Livestock & Feed',
+  contact_person TEXT DEFAULT '',
+  phone TEXT DEFAULT '',
+  email TEXT DEFAULT '',
+  address TEXT DEFAULT '',
+  lead_time_days INTEGER NOT NULL DEFAULT 2,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.purchase_orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  po_number TEXT NOT NULL,
+  supplier_id UUID REFERENCES public.suppliers(id) ON DELETE SET NULL,
+  supplier_name TEXT NOT NULL,
+  product_id UUID REFERENCES public.products(id) ON DELETE SET NULL,
+  item_name TEXT NOT NULL,
+  quantity NUMERIC(12, 2) NOT NULL CHECK (quantity > 0),
+  unit TEXT NOT NULL DEFAULT 'kg',
+  unit_cost NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  total_cost NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  expected_date DATE,
+  status TEXT NOT NULL DEFAULT 'Ordered' CHECK (status IN ('Draft', 'Ordered', 'In Transit', 'Received', 'Cancelled')),
+  notes TEXT DEFAULT '',
+  ordered_by TEXT DEFAULT 'Janna P. Pa-iman',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (organization_id, po_number)
+);
+
+-- 7. Product Batches / Lots (Per-Batch Expiration, Origin Traceability & FEFO Inventory)
+CREATE TABLE IF NOT EXISTS public.product_batches (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  product_id UUID NOT NULL REFERENCES public.products(id) ON DELETE RESTRICT,
+  source_animal_batch_id UUID REFERENCES public.animal_batches(id) ON DELETE SET NULL,
+  source_po_id UUID REFERENCES public.purchase_orders(id) ON DELETE SET NULL,
+  origin_type TEXT NOT NULL DEFAULT 'farm_production' CHECK (origin_type IN ('slaughter_processing', 'dairy_milking', 'cheese_production', 'egg_collection', 'supplier_purchase', 'farm_production')),
+  origin_label TEXT DEFAULT '',
+  batch_code TEXT NOT NULL,
+  production_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  expiration_date DATE NOT NULL,
+  initial_qty NUMERIC(12, 2) NOT NULL CHECK (initial_qty >= 0),
+  remaining_qty NUMERIC(12, 2) NOT NULL CHECK (remaining_qty >= 0),
+  storage_zone TEXT NOT NULL DEFAULT 'Cold Room A (Chiller)',
+  markdown_price NUMERIC(12, 2),
+  status TEXT NOT NULL DEFAULT 'fresh' CHECK (status IN ('fresh', 'expiring_soon', 'expired', 'quarantined', 'depleted', 'disposed')),
+  notes TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (organization_id, batch_code)
+);
+
+-- 8. Customers
+CREATE TABLE IF NOT EXISTS public.customers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  customer_type TEXT NOT NULL DEFAULT 'Wholesale' CHECK (customer_type IN ('Wholesale', 'Retail', 'Restaurant', 'Supermarket', 'Distributor', 'Online Buyer')),
+  contact_person TEXT DEFAULT '',
+  phone TEXT DEFAULT '',
+  email TEXT DEFAULT '',
+  address TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 9. Sales Orders (Supports Over-the-Counter POS vs Online Delivery vs Online Pick-Up Later)
+CREATE TABLE IF NOT EXISTS public.sales_orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  invoice_number TEXT NOT NULL,
+  customer_id UUID REFERENCES public.customers(id) ON DELETE SET NULL,
+  customer_name TEXT NOT NULL,
+  order_channel TEXT NOT NULL DEFAULT 'over_the_counter' CHECK (order_channel IN ('over_the_counter', 'online')),
+  fulfillment_type TEXT NOT NULL DEFAULT 'counter_immediate' CHECK (fulfillment_type IN ('counter_immediate', 'delivery', 'pickup_later')),
+  delivery_address TEXT DEFAULT '',
+  pickup_schedule TEXT DEFAULT '',
+  delivery_fee NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  payment_method TEXT NOT NULL DEFAULT 'Cash',
+  amount_tendered NUMERIC(12, 2) DEFAULT 0,
+  change_due NUMERIC(12, 2) DEFAULT 0,
+  subtotal NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  discount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  total_amount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  payment_status TEXT NOT NULL DEFAULT 'Paid' CHECK (payment_status IN ('Paid', 'Pending', 'Partial')),
+  status TEXT NOT NULL DEFAULT 'Completed' CHECK (status IN ('Completed', 'Pending Verification', 'Packing', 'Ready for Pickup', 'Out for Delivery', 'Processing', 'Cancelled')),
+  cashier_name TEXT DEFAULT 'Janna P. Pa-iman',
+  notes TEXT DEFAULT '',
+  sold_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (organization_id, invoice_number)
+);
+
+CREATE TABLE IF NOT EXISTS public.sales_order_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id UUID NOT NULL REFERENCES public.sales_orders(id) ON DELETE CASCADE,
+  product_id UUID NOT NULL REFERENCES public.products(id) ON DELETE RESTRICT,
+  batch_id UUID REFERENCES public.product_batches(id) ON DELETE SET NULL,
+  product_name TEXT NOT NULL,
+  quantity NUMERIC(12, 2) NOT NULL CHECK (quantity > 0),
+  unit_price NUMERIC(12, 2) NOT NULL CHECK (unit_price >= 0),
+  line_total NUMERIC(12, 2) NOT NULL CHECK (line_total >= 0)
+);
+
+-- 10. Cold-Chain Monitoring Zones
+CREATE TABLE IF NOT EXISTS public.cold_storage_zones (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  zone_name TEXT NOT NULL,
+  target_temp_c NUMERIC(5, 2) NOT NULL,
+  current_temp_c NUMERIC(5, 2) NOT NULL,
+  humidity_pct NUMERIC(5, 2) NOT NULL DEFAULT 80,
+  status TEXT NOT NULL DEFAULT 'optimal' CHECK (status IN ('optimal', 'warning', 'critical')),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_products_org_archived ON public.products(organization_id, is_archived, category);
+CREATE INDEX IF NOT EXISTS idx_batches_org_expiry ON public.product_batches(organization_id, expiration_date, status);
+CREATE INDEX IF NOT EXISTS idx_sales_channel ON public.sales_orders(organization_id, order_channel, fulfillment_type, sold_at DESC);
+CREATE INDEX IF NOT EXISTS idx_po_org_status ON public.purchase_orders(organization_id, status);
+
+CREATE OR REPLACE FUNCTION public.set_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_organizations_updated ON public.organizations;
+CREATE TRIGGER trg_organizations_updated BEFORE UPDATE ON public.organizations FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+DROP TRIGGER IF EXISTS trg_profiles_updated ON public.profiles;
+CREATE TRIGGER trg_profiles_updated BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+DROP TRIGGER IF EXISTS trg_products_updated ON public.products;
+CREATE TRIGGER trg_products_updated BEFORE UPDATE ON public.products FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+DROP TRIGGER IF EXISTS trg_product_batches_updated ON public.product_batches;
+CREATE TRIGGER trg_product_batches_updated BEFORE UPDATE ON public.product_batches FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+DROP TRIGGER IF EXISTS trg_animal_batches_updated ON public.animal_batches;
+CREATE TRIGGER trg_animal_batches_updated BEFORE UPDATE ON public.animal_batches FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+DROP TRIGGER IF EXISTS trg_suppliers_updated ON public.suppliers;
+CREATE TRIGGER trg_suppliers_updated BEFORE UPDATE ON public.suppliers FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+DROP TRIGGER IF EXISTS trg_purchase_orders_updated ON public.purchase_orders;
+CREATE TRIGGER trg_purchase_orders_updated BEFORE UPDATE ON public.purchase_orders FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE OR REPLACE FUNCTION public.current_user_org_id()
+RETURNS UUID AS $$
+  SELECT COALESCE(
+    (SELECT organization_id FROM public.profiles WHERE auth_user_id = auth.uid() LIMIT 1),
+    (SELECT organization_id FROM public.profiles WHERE LOWER(email) = LOWER(auth.jwt() ->> 'email') LIMIT 1),
+    (SELECT organization_id FROM public.customers WHERE LOWER(email) = LOWER(auth.jwt() ->> 'email') LIMIT 1)
+  );
+$$ LANGUAGE sql STABLE SECURITY DEFINER;
+
+-- Automatically link Supabase Auth users to existing S.T.P.B staff profiles on signup/creation
+CREATE OR REPLACE FUNCTION public.handle_auth_user_link()
+RETURNS TRIGGER AS $$
+BEGIN
+  UPDATE public.profiles
+     SET auth_user_id = NEW.id
+   WHERE LOWER(email) = LOWER(NEW.email)
+     AND auth_user_id IS NULL;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS on_auth_user_created_link_profile ON auth.users;
+CREATE TRIGGER on_auth_user_created_link_profile
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_auth_user_link();
+
+-- Default S.T.P.B Workspace & Primary Admin Row (prevents FK errors on first sync)
+INSERT INTO public.organizations (id, slug, name, currency, expiry_warning_days, farm_location)
+VALUES (
+  '11111111-1111-4111-8111-111111111111',
+  'stpb-livestock-dairy',
+  'S.T.P.B Livestock & Dairy Farm',
+  'PHP',
+  3,
+  'Bukidnon & Davao Agro-Industrial Zone'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.profiles (id, organization_id, full_name, role, email, phone, pos_pin, avatar_url, status)
+VALUES (
+  '22222222-2222-4222-8222-222222222222',
+  '11111111-1111-4111-8111-111111111111',
+  'Janna P. Pa-iman',
+  'Organization Admin',
+  'janna.paiman@stpb-farm.ph',
+  '+63 917 555 0148',
+  '1001',
+  'assets/images/janna-paiman.jpg',
+  'active'
+)
+ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE public.organizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.product_batches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.animal_batches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.production_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.suppliers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.purchase_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.customers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sales_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sales_order_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cold_storage_zones ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "org_member_read_org" ON public.organizations FOR SELECT USING (id = public.current_user_org_id());
+CREATE POLICY "org_member_update_org" ON public.organizations FOR UPDATE USING (id = public.current_user_org_id());
+CREATE POLICY "org_member_profiles" ON public.profiles FOR ALL USING (organization_id = public.current_user_org_id());
+CREATE POLICY "org_member_products" ON public.products FOR ALL USING (organization_id = public.current_user_org_id());
+CREATE POLICY "org_member_product_batches" ON public.product_batches FOR ALL USING (organization_id = public.current_user_org_id());
+CREATE POLICY "org_member_animal_batches" ON public.animal_batches FOR ALL USING (organization_id = public.current_user_org_id());
+CREATE POLICY "org_member_production_logs" ON public.production_logs FOR ALL USING (organization_id = public.current_user_org_id());
+CREATE POLICY "org_member_suppliers" ON public.suppliers FOR ALL USING (organization_id = public.current_user_org_id());
+CREATE POLICY "org_member_purchase_orders" ON public.purchase_orders FOR ALL USING (organization_id = public.current_user_org_id());
+CREATE POLICY "org_member_customers" ON public.customers FOR ALL USING (organization_id = public.current_user_org_id());
+CREATE POLICY "self_customer_signup_insert" ON public.customers FOR INSERT WITH CHECK (
+  auth.role() = 'authenticated' AND LOWER(email) = LOWER(auth.jwt() ->> 'email')
+);
+CREATE POLICY "org_member_sales_orders" ON public.sales_orders FOR ALL USING (organization_id = public.current_user_org_id());
+CREATE POLICY "org_member_cold_zones" ON public.cold_storage_zones FOR ALL USING (organization_id = public.current_user_org_id());
+CREATE POLICY "org_member_sales_items" ON public.sales_order_items FOR ALL USING (
+  EXISTS (SELECT 1 FROM public.sales_orders o WHERE o.id = sales_order_items.order_id AND o.organization_id = public.current_user_org_id())
+);
+
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('product-images', 'product-images', true)
+ON CONFLICT (id) DO NOTHING;
+
+CREATE POLICY "Public read product images" ON storage.objects FOR SELECT USING (bucket_id = 'product-images');
+CREATE POLICY "Authenticated upload product images" ON storage.objects FOR INSERT WITH CHECK (bucket_id = 'product-images' AND auth.role() = 'authenticated');
+CREATE POLICY "Authenticated update product images" ON storage.objects FOR UPDATE USING (bucket_id = 'product-images' AND auth.role() = 'authenticated');
+CREATE POLICY "Authenticated delete product images" ON storage.objects FOR DELETE USING (bucket_id = 'product-images' AND auth.role() = 'authenticated');

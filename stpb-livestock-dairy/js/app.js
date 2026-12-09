@@ -1,0 +1,405 @@
+/**
+ * Main Application Shell & Role-Aware Router — S.T.P.B Livestock & Dairy Farm
+ */
+(function (global) {
+  const STPB = (global.STPB = global.STPB || {});
+  const { Icons, escapeHtml, toast } = STPB.UI;
+
+  let currentRoute = "dashboard";
+  let routeParams = {};
+
+  const NAV_ITEMS = [
+    { id: "dashboard", label: "Dashboard", icon: "dashboard", section: "Main", roles: ["Organization Admin", "Farm Manager", "Cashier", "Veterinary Tech", "Cold-Chain Officer"] },
+    { id: "pos", label: "POS Terminal (OTC)", icon: "pos", section: "Sales Channels", roles: ["Organization Admin", "Cashier"] },
+    { id: "storefront", label: "Customer Store", icon: "storefront", section: "Sales Channels", roles: ["Organization Admin", "Customer"] },
+    { id: "sales", label: "Sales & Orders", icon: "sales", section: "Sales Channels", roles: ["Organization Admin", "Cashier", "Farm Manager"] },
+    { id: "products", label: "Products", icon: "products", section: "Farm & Cold Chain", roles: ["Organization Admin", "Farm Manager", "Cashier", "Cold-Chain Officer"] },
+    { id: "production", label: "Breeding & Production", icon: "production", section: "Farm & Cold Chain", roles: ["Organization Admin", "Farm Manager", "Veterinary Tech"] },
+    { id: "inventory", label: "Inventory & Expiration", icon: "inventory", section: "Farm & Cold Chain", roles: ["Organization Admin", "Farm Manager", "Cashier", "Cold-Chain Officer"] },
+    { id: "suppliers", label: "Suppliers & Orders", icon: "suppliers", section: "Procurement", roles: ["Organization Admin", "Farm Manager"] },
+    { id: "customers", label: "Customers", icon: "customers", section: "Operations", roles: ["Organization Admin", "Cashier", "Farm Manager"] },
+    { id: "monitoring", label: "Monitoring", icon: "monitoring", section: "Operations", roles: ["Organization Admin", "Farm Manager", "Cold-Chain Officer", "Veterinary Tech"] },
+    { id: "reports", label: "Reports", icon: "reports", section: "Admin", roles: ["Organization Admin", "Farm Manager"] },
+    { id: "staff", label: "Staff & Cashiers", icon: "staff", section: "Admin", roles: ["Organization Admin"] },
+    { id: "settings", label: "Settings", icon: "settings", section: "Admin", roles: ["Organization Admin"] },
+  ];
+
+  function getAllowedNav(role) {
+    return NAV_ITEMS.filter((it) => !it.roles || it.roles.includes(role));
+  }
+
+  function renderCurrentView(contentEl) {
+    const session = STPB.Repo.getSession();
+    const ctx = {
+      session,
+      params: routeParams,
+      navigate: (route, params = {}) => {
+        currentRoute = route;
+        routeParams = params;
+        renderShell();
+      },
+      refreshShell: renderShell,
+    };
+
+    switch (currentRoute) {
+      case "dashboard":
+        STPB.Views.renderDashboard(contentEl, ctx);
+        break;
+      case "pos":
+        STPB.Views.renderPos(contentEl, ctx);
+        break;
+      case "storefront":
+        STPB.Views.renderStorefront(contentEl, ctx);
+        break;
+      case "products":
+        STPB.Views.renderProducts(contentEl, ctx);
+        break;
+      case "production":
+        STPB.Views.renderProduction(contentEl, ctx);
+        break;
+      case "inventory":
+        STPB.Views.renderInventory(contentEl, ctx);
+        break;
+      case "suppliers":
+        STPB.Views.renderSuppliers(contentEl, ctx);
+        break;
+      case "sales":
+        STPB.Views.renderSales(contentEl, ctx);
+        break;
+      case "customers":
+        STPB.Views.renderCustomers(contentEl, ctx);
+        break;
+      case "monitoring":
+        STPB.Views.renderMonitoring(contentEl, ctx);
+        break;
+      case "reports":
+        STPB.Views.renderReports(contentEl, ctx);
+        break;
+      case "staff":
+        STPB.Views.renderStaff(contentEl, ctx);
+        break;
+      case "settings":
+        STPB.Views.renderSettings(contentEl, ctx);
+        break;
+      default:
+        STPB.Views.renderDashboard(contentEl, ctx);
+    }
+  }
+
+  function renderShell() {
+    const root = document.getElementById("app-root");
+    const session = STPB.Repo.getSession();
+
+    if (!session) {
+      STPB.Views.renderLogin(root, () => {
+        const nextSess = STPB.Repo.getSession();
+        const role = nextSess?.user?.role || "Organization Admin";
+        currentRoute = role === "Customer" ? "storefront" : role === "Cashier" ? "pos" : "dashboard";
+        renderShell();
+      });
+      return;
+    }
+
+    const db = STPB.Repo.getState();
+    const alerts = STPB.Repo.getAlerts();
+    const urgentCount = alerts.filter((a) => a.severity === "urgent").length;
+    const expAlertCount = db.product_batches.filter((b) => b.status === "expired" || b.status === "expiring_soon").length;
+    const isLive = STPB.Supabase.isLiveMode();
+    const user = session.user || STPB.Config.ADMIN_PROFILE;
+    const allowedNav = getAllowedNav(user.role);
+
+    if (!allowedNav.some((n) => n.id === currentRoute)) {
+      currentRoute = allowedNav[0]?.id || "dashboard";
+    }
+
+    let lastSection = "";
+    const navHtml = allowedNav
+      .map((item) => {
+        let secHtml = "";
+        if (item.section !== lastSection) {
+          lastSection = item.section;
+          secHtml = `<div class="nav-section-label">${escapeHtml(item.section)}</div>`;
+        }
+        const badge =
+          item.id === "inventory" && expAlertCount > 0
+            ? `<span class="nav-badge">${expAlertCount}</span>`
+            : item.id === "monitoring" && urgentCount > 0
+            ? `<span class="nav-badge">${urgentCount}</span>`
+            : "";
+
+        return `${secHtml}
+          <button class="nav-item ${currentRoute === item.id ? "active" : ""}" data-route="${item.id}">
+            ${Icons[item.icon] || ""}
+            <span>${escapeHtml(item.label)}</span>
+            ${badge}
+          </button>`;
+      })
+      .join("");
+
+    const avatarHtml = user.avatar_url
+      ? `<img src="${escapeHtml(user.avatar_url)}" alt="${escapeHtml(user.full_name)}" />`
+      : `<span class="profile-initials">${escapeHtml((user.full_name || "ST").slice(0, 2).toUpperCase())}</span>`;
+
+    root.innerHTML = `
+      <div class="app-shell">
+        <aside class="sidebar" id="app-sidebar">
+          <div class="sidebar-top">
+            <div class="sidebar-brand">
+              <span class="brand-mark">${Icons.logo}</span>
+              <span class="brand-title">S.T.P.B Livestock<br/>&amp; Dairy Farm</span>
+            </div>
+
+            <div class="org-switcher">
+              <div class="org-label">Workspace ID</div>
+              <div class="org-name">
+                <span class="mono">${escapeHtml(session.workspaceId || STPB.Config.ORG_SLUG)}</span>
+                <span style="font-size:9px;color:#60a5fa;">&#9679;</span>
+              </div>
+            </div>
+
+            <nav class="nav-list">${navHtml}</nav>
+          </div>
+
+          <div class="sidebar-bottom">
+            ${
+              user.role === "Organization Admin"
+                ? `
+              <div class="help-box" id="sidebar-help-btn">
+                <span>${Icons.database}</span>
+                <div>
+                  <div class="title">Supabase SQL Ready</div>
+                  <div class="sub">${isLive ? "Live DB Connected" : "Local Storage Active"}</div>
+                </div>
+              </div>
+            `
+                : ""
+            }
+            <div class="sidebar-version">
+              <span>S.T.P.B Suite v2.0</span>
+              <span>PHP</span>
+            </div>
+          </div>
+        </aside>
+
+        <div class="main-area">
+          <header class="topbar">
+            <div class="topbar-left">
+              <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Menu">${Icons.menu}</button>
+              <div class="search-box">
+                <span class="search-icon">${Icons.search}</span>
+                <input type="text" id="global-search-input" placeholder="Search products, batches, animals, suppliers, orders..." autocomplete="off" />
+                <span class="kbd">Ctrl+K</span>
+                <div class="search-results-dropdown hidden" id="global-search-results"></div>
+              </div>
+            </div>
+
+            <div class="topbar-right">
+              <span class="mode-pill ${isLive ? "" : "local"}" title="Workspace Database Mode">
+                <span class="dot"></span>
+                ${isLive ? "Supabase Live" : "Local Storage"}
+              </span>
+
+              ${
+                user.role !== "Customer"
+                  ? `
+                <div style="position:relative;">
+                  <button class="icon-btn" id="notif-btn" title="Notifications">
+                    ${Icons.bell}
+                    ${alerts.length > 0 ? `<span class="notif-dot"></span>` : ""}
+                  </button>
+                  <div class="dropdown-menu hidden" id="notif-dropdown" style="width:310px;padding:10px;">
+                    <div style="font-weight:700;font-size:13px;padding:4px 6px 8px;border-bottom:1px solid var(--border);">
+                      Alerts (${alerts.length})
+                    </div>
+                    <div style="max-height:280px;overflow-y:auto;margin-top:6px;">
+                      ${
+                        alerts.length === 0
+                          ? `<div style="padding:12px;color:var(--text-muted);font-size:12.5px;">No urgent alerts.</div>`
+                          : alerts
+                              .slice(0, 6)
+                              .map(
+                                (a) => `
+                            <button class="dropdown-item notif-jump" data-jump="${a.nav}" style="flex-direction:column;align-items:flex-start;gap:2px;">
+                              <strong style="font-size:12.5px;">${escapeHtml(a.title)}</strong>
+                              <span style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(a.detail)}</span>
+                            </button>
+                          `
+                              )
+                              .join("")
+                      }
+                    </div>
+                  </div>
+                </div>
+              `
+                  : ""
+              }
+
+              <div style="position:relative;">
+                <button class="profile-trigger" id="profile-btn">
+                  ${avatarHtml}
+                  <div class="profile-info">
+                    <div class="name">${escapeHtml(user.full_name)}</div>
+                    <div class="role">${escapeHtml(user.role)}</div>
+                  </div>
+                  <span style="color:var(--text-muted);display:inline-flex;">${Icons.chevronDown}</span>
+                </button>
+
+                <div class="dropdown-menu hidden" id="profile-dropdown">
+                  <div style="padding:8px 11px;border-bottom:1px solid var(--border);margin-bottom:4px;">
+                    <div style="font-weight:700;font-size:13px;">${escapeHtml(user.full_name)}</div>
+                    <div style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(user.email)}</div>
+                  </div>
+                  ${user.role === "Organization Admin" ? `<button class="dropdown-item" id="menu-settings-btn">Settings &amp; Supabase</button>` : ""}
+                  <button class="dropdown-item" id="menu-signout-btn" style="color:var(--red-600);">Sign out / Switch Role</button>
+                </div>
+              </div>
+            </div>
+          </header>
+
+          <main class="page-content" id="page-content"></main>
+        </div>
+      </div>
+    `;
+
+    const contentEl = root.querySelector("#page-content");
+    renderCurrentView(contentEl);
+
+    root.querySelectorAll(".nav-item[data-route]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentRoute = btn.getAttribute("data-route");
+        routeParams = {};
+        renderShell();
+      });
+    });
+
+    const helpBtn = root.querySelector("#sidebar-help-btn");
+    if (helpBtn) {
+      helpBtn.addEventListener("click", () => {
+        currentRoute = "settings";
+        renderShell();
+      });
+    }
+
+    root.querySelector("#mobile-menu-btn").addEventListener("click", () => {
+      root.querySelector("#app-sidebar").classList.toggle("open");
+    });
+
+    const profDrop = root.querySelector("#profile-dropdown");
+    const notifDrop = root.querySelector("#notif-dropdown");
+
+    root.querySelector("#profile-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (notifDrop) notifDrop.classList.add("hidden");
+      profDrop.classList.toggle("hidden");
+    });
+
+    const notifBtn = root.querySelector("#notif-btn");
+    if (notifBtn && notifDrop) {
+      notifBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        profDrop.classList.add("hidden");
+        notifDrop.classList.toggle("hidden");
+      });
+    }
+
+    root.querySelectorAll(".notif-jump").forEach((b) => {
+      b.addEventListener("click", () => {
+        currentRoute = b.getAttribute("data-jump");
+        renderShell();
+      });
+    });
+
+    const settingsBtn = root.querySelector("#menu-settings-btn");
+    if (settingsBtn) {
+      settingsBtn.addEventListener("click", () => {
+        currentRoute = "settings";
+        renderShell();
+      });
+    }
+
+    root.querySelector("#menu-signout-btn").addEventListener("click", async () => {
+      await STPB.Repo.signOut();
+      toast("Signed out of S.T.P.B workspace.", "info");
+      renderShell();
+    });
+
+    const searchInput = root.querySelector("#global-search-input");
+    const searchDrop = root.querySelector("#global-search-results");
+
+    searchInput.addEventListener("input", () => {
+      const q = searchInput.value.trim().toLowerCase();
+      if (!q) {
+        searchDrop.classList.add("hidden");
+        return;
+      }
+      const hits = [];
+      db.products
+        .filter((p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q))
+        .slice(0, 4)
+        .forEach((p) => hits.push({ label: p.name, sub: `Product · ${p.sku}`, route: user.role === "Customer" ? "storefront" : "products" }));
+      if (user.role !== "Customer") {
+        db.animal_batches
+          .filter((a) => a.name.toLowerCase().includes(q) || a.batch_code.toLowerCase().includes(q))
+          .slice(0, 3)
+          .forEach((a) => hits.push({ label: a.name, sub: `Animal Batch · ${a.batch_code}`, route: "production" }));
+        db.product_batches
+          .filter((b) => b.batch_code.toLowerCase().includes(q))
+          .slice(0, 3)
+          .forEach((b) => hits.push({ label: b.batch_code, sub: `Lot · Exp ${b.expiration_date}`, route: "inventory" }));
+        db.suppliers
+          .filter((s) => s.name.toLowerCase().includes(q))
+          .slice(0, 2)
+          .forEach((s) => hits.push({ label: s.name, sub: `Supplier`, route: "suppliers" }));
+      }
+
+      if (!hits.length) {
+        searchDrop.innerHTML = `<div style="padding:12px;color:var(--text-muted);font-size:12.5px;">No matches found.</div>`;
+      } else {
+        searchDrop.innerHTML = hits
+          .map(
+            (h) => `
+          <div class="search-result-item" data-sroute="${h.route}">
+            <strong>${escapeHtml(h.label)}</strong>
+            <span style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(h.sub)}</span>
+          </div>
+        `
+          )
+          .join("");
+        searchDrop.querySelectorAll(".search-result-item").forEach((el) => {
+          el.addEventListener("click", () => {
+            currentRoute = el.getAttribute("data-sroute");
+            renderShell();
+          });
+        });
+      }
+      searchDrop.classList.remove("hidden");
+    });
+
+    searchInput.addEventListener("click", (e) => e.stopPropagation());
+    searchDrop.addEventListener("click", (e) => e.stopPropagation());
+
+    document.onclick = () => {
+      const pd = document.getElementById("profile-dropdown");
+      const nd = document.getElementById("notif-dropdown");
+      const sd = document.getElementById("global-search-results");
+      if (pd) pd.classList.add("hidden");
+      if (nd) nd.classList.add("hidden");
+      if (sd) sd.classList.add("hidden");
+    };
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      const inp = document.getElementById("global-search-input");
+      if (inp) {
+        e.preventDefault();
+        inp.focus();
+      }
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", () => {
+    STPB.Repo.getState();
+    renderShell();
+  });
+})(window);
