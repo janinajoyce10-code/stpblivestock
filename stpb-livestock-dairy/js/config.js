@@ -4,16 +4,23 @@
 (function (global) {
   const STPB = (global.STPB = global.STPB || {});
 
-  const DEFAULT_SUPABASE_URL = "https://uxiamngkauoqxcbavijf.supabase.co/rest/v1/";
+  const DEFAULT_SUPABASE_URL = "https://uxiamngkauoqxcbavijf.supabase.co";
   const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_kiiEHqPqEOFfRNbpJ3fVYQ_Iu9ihRks";
   const STORAGE_CFG_KEY = "stpb_supabase_config_v1";
+
+  function normalizeSupabaseUrl(raw) {
+    return (raw || "")
+      .trim()
+      .replace(/\/(rest|auth|storage|realtime)\/v1.*$/i, "")
+      .replace(/\/+$/, "");
+  }
 
   function loadSupabaseConfig() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_CFG_KEY) || "{}");
-      const url = (saved.url || DEFAULT_SUPABASE_URL || "").trim();
+      const url = normalizeSupabaseUrl(saved.url || DEFAULT_SUPABASE_URL);
       const anonKey = (saved.anonKey || DEFAULT_SUPABASE_ANON_KEY || "").trim();
-      const hasDefaultCreds = !!(DEFAULT_SUPABASE_URL.trim() && DEFAULT_SUPABASE_ANON_KEY.trim());
+      const hasDefaultCreds = !!(normalizeSupabaseUrl(DEFAULT_SUPABASE_URL) && DEFAULT_SUPABASE_ANON_KEY.trim());
       const resolvedMode =
         saved.mode === "local"
           ? "local"
@@ -27,9 +34,10 @@
         mode: resolvedMode,
       };
     } catch {
-      const hasDefaults = !!(DEFAULT_SUPABASE_URL.trim() && DEFAULT_SUPABASE_ANON_KEY.trim());
+      const cleanDefaultUrl = normalizeSupabaseUrl(DEFAULT_SUPABASE_URL);
+      const hasDefaults = !!(cleanDefaultUrl && DEFAULT_SUPABASE_ANON_KEY.trim());
       return {
-        url: DEFAULT_SUPABASE_URL,
+        url: cleanDefaultUrl,
         anonKey: DEFAULT_SUPABASE_ANON_KEY,
         storageBucket: "product-images",
         mode: hasDefaults ? "supabase" : "local",
@@ -38,11 +46,12 @@
   }
 
   function saveSupabaseConfig(cfg) {
+    const cleanUrl = normalizeSupabaseUrl(cfg.url);
     const clean = {
-      url: (cfg.url || "").trim(),
+      url: cleanUrl,
       anonKey: (cfg.anonKey || "").trim(),
       storageBucket: (cfg.storageBucket || "product-images").trim() || "product-images",
-      mode: cfg.mode === "supabase" && cfg.url && cfg.anonKey ? "supabase" : "local",
+      mode: cfg.mode === "supabase" && cleanUrl && cfg.anonKey ? "supabase" : "local",
     };
     localStorage.setItem(STORAGE_CFG_KEY, JSON.stringify(clean));
     return clean;
@@ -66,6 +75,7 @@
     },
     CURRENCY_SYMBOL: "₱",
     CURRENCY_CODE: "PHP",
+    normalizeSupabaseUrl,
     loadSupabaseConfig,
     saveSupabaseConfig,
   };
