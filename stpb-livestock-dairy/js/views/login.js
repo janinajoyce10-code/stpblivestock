@@ -90,6 +90,8 @@
                   <a href="#" id="forgot-pw-link">Forgot password?</a>
                 </div>
 
+                <div id="auth-error-box" class="hidden" style="margin-bottom:14px;padding:10px 12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12.5px;line-height:1.45;"></div>
+
                 <button type="submit" class="btn btn-primary btn-block" id="login-submit-btn">
                   Sign in to workspace
                 </button>
@@ -126,6 +128,7 @@
                   <label class="form-label" for="reg-password">Create Password * (min 6 chars)</label>
                   <input class="form-control" id="reg-password" type="password" minlength="6" placeholder="Create a secure password" required />
                 </div>
+                <div id="auth-error-box" class="hidden" style="margin-bottom:14px;padding:10px 12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12.5px;line-height:1.45;"></div>
                 <button type="submit" class="btn btn-primary btn-block" id="signup-submit-btn">
                   Create Account &amp; Enter Store
                 </button>
@@ -135,6 +138,9 @@
 
             <div class="login-help">
               Having trouble? <a href="#" id="contact-admin-link">Contact your administrator</a>
+              <div style="margin-top:6px;font-size:11.5px;color:var(--text-muted);">
+                Auth mode: <strong class="mono">${STPB.Supabase.isLiveMode() ? "Live Supabase Auth" : "Local Workspace"}</strong>
+              </div>
             </div>
           </div>
 
@@ -157,6 +163,15 @@
       toast(`Contact Organization Admin ${admin.full_name} (${admin.email}).`, "info");
     });
 
+    function showAuthError(msg) {
+      const box = container.querySelector("#auth-error-box");
+      if (box) {
+        box.textContent = msg;
+        box.classList.remove("hidden");
+      }
+      toast(msg, "error");
+    }
+
     if (authTab === "signin") {
       const pwInput = container.querySelector("#login-password");
       container.querySelector("#toggle-pw-btn").addEventListener("click", () => {
@@ -169,21 +184,33 @@
       container.querySelector("#login-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const btn = container.querySelector("#login-submit-btn");
+        const errBox = container.querySelector("#auth-error-box");
+        if (errBox) errBox.classList.add("hidden");
         btn.disabled = true;
         btn.textContent = "Verifying...";
 
-        const res = await STPB.Repo.signIn({
-          workspaceId: container.querySelector("#login-workspace").value,
-          email: container.querySelector("#login-email").value,
-          password: pwInput.value,
-          remember: container.querySelector("#login-remember").checked,
-        });
+        try {
+          const res = await STPB.Repo.signIn({
+            workspaceId: container.querySelector("#login-workspace").value,
+            email: container.querySelector("#login-email").value,
+            password: pwInput.value,
+            remember: container.querySelector("#login-remember").checked,
+          });
 
-        if (res.ok) {
-          toast(`Signed in as ${res.session.user.full_name} (${res.session.user.role}).`, "success");
-          onSuccess();
-        } else {
-          toast(res.message || "Invalid credentials.", "error");
+          if (res.ok) {
+            toast(`Signed in as ${res.session.user.full_name} (${res.session.user.role}).`, "success");
+            onSuccess();
+          } else {
+            const hint =
+              STPB.Supabase.isLiveMode() && /invalid login credentials/i.test(res.message || "")
+                ? " (In Live Supabase mode, make sure this user exists under Supabase Authentication -> Users with that password.)"
+                : "";
+            showAuthError((res.message || "Invalid credentials.") + hint);
+            btn.disabled = false;
+            btn.textContent = "Sign in to workspace";
+          }
+        } catch (err) {
+          showAuthError(err && err.message ? err.message : "Sign-in request failed.");
           btn.disabled = false;
           btn.textContent = "Sign in to workspace";
         }
@@ -192,23 +219,31 @@
       container.querySelector("#signup-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const btn = container.querySelector("#signup-submit-btn");
+        const errBox = container.querySelector("#auth-error-box");
+        if (errBox) errBox.classList.add("hidden");
         btn.disabled = true;
         btn.textContent = "Creating account...";
 
-        const res = await STPB.Repo.registerCustomerAccount({
-          workspaceId: container.querySelector("#reg-workspace").value,
-          name: container.querySelector("#reg-name").value,
-          phone: container.querySelector("#reg-phone").value,
-          address: container.querySelector("#reg-address").value,
-          email: container.querySelector("#reg-email").value,
-          password: container.querySelector("#reg-password").value,
-        });
+        try {
+          const res = await STPB.Repo.registerCustomerAccount({
+            workspaceId: container.querySelector("#reg-workspace").value,
+            name: container.querySelector("#reg-name").value,
+            phone: container.querySelector("#reg-phone").value,
+            address: container.querySelector("#reg-address").value,
+            email: container.querySelector("#reg-email").value,
+            password: container.querySelector("#reg-password").value,
+          });
 
-        if (res.ok) {
-          toast(`Welcome, ${res.session.user.full_name}! Your customer account is active.`, "success");
-          onSuccess();
-        } else {
-          toast(res.message || "Registration failed.", "error");
+          if (res.ok) {
+            toast(`Welcome, ${res.session.user.full_name}! Your customer account is active.`, "success");
+            onSuccess();
+          } else {
+            showAuthError(res.message || "Registration failed.");
+            btn.disabled = false;
+            btn.textContent = "Create Account & Enter Store";
+          }
+        } catch (err) {
+          showAuthError(err && err.message ? err.message : "Registration failed.");
           btn.disabled = false;
           btn.textContent = "Create Account & Enter Store";
         }
