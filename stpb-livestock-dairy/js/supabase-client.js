@@ -42,7 +42,8 @@
       };
     }
     try {
-      const testClient = global.supabase.createClient(url.trim(), anonKey.trim());
+      const cleanUrl = STPB.Config.normalizeSupabaseUrl ? STPB.Config.normalizeSupabaseUrl(url) : url.trim();
+      const testClient = global.supabase.createClient(cleanUrl, anonKey.trim());
       const { error } = await testClient.from("products").select("id", { count: "exact", head: true });
       if (error && error.code !== "PGRST116") {
         return {
