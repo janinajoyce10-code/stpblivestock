@@ -14,8 +14,12 @@
     const db = STPB.Repo.getState();
     const products = db.products
       .filter((p) => !p.is_archived)
-      .filter((p) => STPB.Repo.getProductStockSummary(p.id).sellableQty > 0)
-      .filter((p) => storeCat === "all" || p.category === storeCat);
+      .filter((p) => storeCat === "all" || p.category === storeCat)
+      .sort((a, b) => {
+        const qa = STPB.Repo.getProductStockSummary(a.id).sellableQty > 0 ? 1 : 0;
+        const qb = STPB.Repo.getProductStockSummary(b.id).sellableQty > 0 ? 1 : 0;
+        return qb - qa;
+      });
 
     const cartItems = storeCart
       .map((c) => {
@@ -58,37 +62,56 @@
           </div>
 
           <div class="pos-catalog-grid">
-            ${products
-              .map((p) => {
-                const sum = STPB.Repo.getProductStockSummary(p.id);
-                const price = sum.effectivePrice || p.unit_price;
-                return `
-                  <div class="pos-tile">
-                    <div class="pos-tile-img">
-                      <img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" />
-                      <span class="product-cat-pill">${escapeHtml(p.category)}</span>
-                      <div class="product-expiry-pill">
-                        <span class="badge ${sum.expiringSoonQty > 0 ? "badge-amber" : "badge-green"}">
-                          Best by ${formatDate(sum.nextExpiry)}
-                        </span>
-                      </div>
-                    </div>
-                    <div class="pos-tile-body">
-                      <span class="origin-pill">${escapeHtml(sum.originLabel)}</span>
-                      <div style="font-weight:700;font-size:13.5px;">${escapeHtml(p.name)}</div>
-                      <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(p.description)}</div>
-                      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:8px;">
-                        <div>
-                          <strong class="mono">${formatMoney(price)}</strong>
-                          <span style="font-size:11px;color:var(--text-muted);">/${escapeHtml(p.unit)}</span>
-                        </div>
-                        <button class="btn btn-primary btn-sm store-add-btn" data-pid="${p.id}">+ Cart</button>
-                      </div>
-                    </div>
+            ${
+              products.length === 0
+                ? `
+                  <div class="card" style="grid-column:1 / -1;text-align:center;padding:36px 20px;">
+                    <h3 style="margin:0 0 8px;">No products loaded for this category yet</h3>
+                    <p style="margin:0 0 16px;color:var(--text-muted);font-size:13.5px;">
+                      If you connected Supabase, make sure <code>supabase/seed.sql</code> has been run and Customer RLS policies are active.
+                    </p>
+                    <button type="button" class="btn btn-primary btn-sm" id="store-sync-btn">Refresh Catalog from Database</button>
                   </div>
-                `;
-              })
-              .join("")}
+                `
+                : products
+                    .map((p) => {
+                      const sum = STPB.Repo.getProductStockSummary(p.id);
+                      const price = sum.effectivePrice || p.unit_price;
+                      const inStock = sum.sellableQty > 0;
+                      return `
+                        <div class="pos-tile" style="${inStock ? "" : "opacity:0.72;"}">
+                          <div class="pos-tile-img">
+                            <img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" />
+                            <span class="product-cat-pill">${escapeHtml(p.category)}</span>
+                            <div class="product-expiry-pill">
+                              ${
+                                inStock
+                                  ? `<span class="badge ${sum.expiringSoonQty > 0 ? "badge-amber" : "badge-green"}">Best by ${formatDate(sum.nextExpiry)}</span>`
+                                  : `<span class="badge badge-red">Out of Stock</span>`
+                              }
+                            </div>
+                          </div>
+                          <div class="pos-tile-body">
+                            <span class="origin-pill">${escapeHtml(sum.originLabel)}</span>
+                            <div style="font-weight:700;font-size:13.5px;">${escapeHtml(p.name)}</div>
+                            <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(p.description)}</div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:8px;">
+                              <div>
+                                <strong class="mono">${formatMoney(price)}</strong>
+                                <span style="font-size:11px;color:var(--text-muted);">/${escapeHtml(p.unit)}</span>
+                              </div>
+                              ${
+                                inStock
+                                  ? `<button class="btn btn-primary btn-sm store-add-btn" data-pid="${p.id}">+ Cart</button>`
+                                  : `<button class="btn btn-secondary btn-sm" disabled>Unavailable</button>`
+                              }
+                            </div>
+                          </div>
+                        </div>
+                      `;
+                    })
+                    .join("")
+            }
           </div>
         </div>
 
@@ -216,6 +239,17 @@
     `;
 
     const rerender = () => renderStorefront(container, ctx);
+
+    const syncBtn = container.querySelector("#store-sync-btn");
+    if (syncBtn) {
+      syncBtn.addEventListener("click", async () => {
+        syncBtn.disabled = true;
+        syncBtn.textContent = "Refreshing...";
+        const res = await STPB.Repo.syncFromSupabase();
+        toast(res.message, res.ok ? "success" : "error");
+        rerender();
+      });
+    }
 
     container.querySelectorAll("#store-cat-tabs .tab-btn").forEach((b) => {
       b.addEventListener("click", () => {
