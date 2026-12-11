@@ -398,8 +398,12 @@
     }
   });
 
-  document.addEventListener("DOMContentLoaded", () => {
+  document.addEventListener("DOMContentLoaded", async () => {
     STPB.Repo.getState();
     renderShell();
+    if (STPB.Repo.getSession() && STPB.Supabase.isLiveMode()) {
+      const r = await STPB.Repo.syncFromSupabase();
+      if (r.ok) renderShell();
+    }
   });
 })(window);
