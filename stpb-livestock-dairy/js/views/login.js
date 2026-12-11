@@ -51,6 +51,9 @@
 
         <main class="login-panel">
           <div class="login-card">
+            <div class="login-card-brand">
+              <img src="assets/images/stpb-logo.webp" alt="S.T.P.B Integrated Farms" />
+            </div>
             <div class="tabs" style="width:100%;display:grid;grid-template-columns:1fr 1fr;margin-bottom:22px;" id="auth-mode-tabs">
               <button type="button" class="tab-btn ${authTab === "signin" ? "active" : ""}" data-atab="signin">Sign In</button>
               <button type="button" class="tab-btn ${authTab === "signup" ? "active" : ""}" data-atab="signup">Customer Sign Up</button>
