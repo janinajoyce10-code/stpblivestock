@@ -340,7 +340,11 @@
         return;
       }
       cart = [];
-      toast(`OTC Sale ${res.order.invoice_number} completed! Stock deducted via FEFO.`, "success");
+      if (res.syncError) {
+        toast(`Sale ${res.order.invoice_number} saved locally, but Supabase sync failed: ${res.syncError}`, "error");
+      } else {
+        toast(`OTC Sale ${res.order.invoice_number} completed! Stock deducted via FEFO.`, "success");
+      }
       rerender();
       showReceiptModal(res.order);
     });
