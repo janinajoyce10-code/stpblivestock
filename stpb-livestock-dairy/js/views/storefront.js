@@ -329,7 +329,11 @@
         return;
       }
       storeCart = [];
-      toast(`Online order ${res.order.invoice_number} submitted & synced to Sales!`, "success");
+      if (res.syncError) {
+        toast(`Order ${res.order.invoice_number} saved locally, but Supabase sync failed: ${res.syncError}`, "error");
+      } else {
+        toast(`Online order ${res.order.invoice_number} submitted & synced to Sales!`, "success");
+      }
       rerender();
     });
   }
