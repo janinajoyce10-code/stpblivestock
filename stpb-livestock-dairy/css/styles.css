@@ -117,16 +117,42 @@ a {
 }
 
 .brand-mark {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  background: #fafaf6;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  padding: 2px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(29, 78, 216, 0.35);
+  box-shadow: 0 6px 16px rgba(11, 20, 38, 0.32);
+  overflow: hidden;
   flex-shrink: 0;
+}
+
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.login-card-brand {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.login-card-brand img {
+  width: 68px;
+  height: 68px;
+  border-radius: 14px;
+  object-fit: contain;
+  background: #fafaf6;
+  border: 1px solid var(--border);
+  padding: 4px;
+  box-shadow: var(--shadow-sm);
 }
 
 .brand-title {
