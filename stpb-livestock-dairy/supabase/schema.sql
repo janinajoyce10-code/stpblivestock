@@ -331,6 +331,8 @@ DROP POLICY IF EXISTS "org_member_product_batches" ON public.product_batches;
 CREATE POLICY "org_member_product_batches" ON public.product_batches FOR ALL USING (organization_id = public.current_user_org_id());
 DROP POLICY IF EXISTS "authenticated_read_store_batches" ON public.product_batches;
 CREATE POLICY "authenticated_read_store_batches" ON public.product_batches FOR SELECT USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "authenticated_deduct_store_batches" ON public.product_batches;
+CREATE POLICY "authenticated_deduct_store_batches" ON public.product_batches FOR UPDATE USING (auth.role() = 'authenticated');
 DROP POLICY IF EXISTS "org_member_animal_batches" ON public.animal_batches;
 CREATE POLICY "org_member_animal_batches" ON public.animal_batches FOR ALL USING (organization_id = public.current_user_org_id());
 DROP POLICY IF EXISTS "org_member_production_logs" ON public.production_logs;
@@ -359,6 +361,10 @@ DROP POLICY IF EXISTS "customer_place_online_order" ON public.sales_orders;
 CREATE POLICY "customer_place_online_order" ON public.sales_orders FOR INSERT WITH CHECK (
   auth.role() = 'authenticated' AND order_channel = 'online'
 );
+DROP POLICY IF EXISTS "customer_read_online_orders" ON public.sales_orders;
+CREATE POLICY "customer_read_online_orders" ON public.sales_orders FOR SELECT USING (
+  organization_id = public.current_user_org_id() OR (auth.role() = 'authenticated' AND order_channel = 'online')
+);
 DROP POLICY IF EXISTS "org_member_cold_zones" ON public.cold_storage_zones;
 CREATE POLICY "org_member_cold_zones" ON public.cold_storage_zones FOR ALL USING (organization_id = public.current_user_org_id());
 DROP POLICY IF EXISTS "org_member_sales_items" ON public.sales_order_items;
@@ -367,6 +373,10 @@ CREATE POLICY "org_member_sales_items" ON public.sales_order_items FOR ALL USING
 );
 DROP POLICY IF EXISTS "customer_insert_online_order_items" ON public.sales_order_items;
 CREATE POLICY "customer_insert_online_order_items" ON public.sales_order_items FOR INSERT WITH CHECK (
+  auth.role() = 'authenticated'
+);
+DROP POLICY IF EXISTS "customer_read_online_order_items" ON public.sales_order_items;
+CREATE POLICY "customer_read_online_order_items" ON public.sales_order_items FOR SELECT USING (
   auth.role() = 'authenticated'
 );
 
