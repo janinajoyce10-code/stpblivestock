@@ -90,6 +90,7 @@
           <p class="page-subtitle">Over-the-Counter POS is strictly counter orders; Online Delivery &amp; Pick-Up Later come from the Customer Portal.</p>
         </div>
         <div class="header-actions">
+          ${STPB.Supabase.isLiveMode() ? `<button class="btn btn-secondary" id="sync-sales-btn">${Icons.database} Sync Live Orders</button>` : ""}
           <button class="btn btn-secondary" id="go-store-btn">${Icons.storefront} Online Customer Store</button>
           <button class="btn btn-primary" id="go-pos-btn">${Icons.pos} Open Cashier POS</button>
         </div>
@@ -175,6 +176,15 @@
       </div>
     `;
 
+    const syncSalesBtn = container.querySelector("#sync-sales-btn");
+    if (syncSalesBtn) {
+      syncSalesBtn.addEventListener("click", async () => {
+        syncSalesBtn.disabled = true;
+        const r = await STPB.Repo.syncFromSupabase();
+        toast(r.message, r.ok ? "success" : "error");
+        renderSales(container, ctx);
+      });
+    }
     container.querySelector("#go-pos-btn").addEventListener("click", () => ctx.navigate("pos"));
     container.querySelector("#go-store-btn").addEventListener("click", () => ctx.navigate("storefront"));
 
