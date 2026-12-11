@@ -28,6 +28,7 @@
       bodyHtml: `
         <div style="border:1px dashed var(--border-strong);border-radius:10px;padding:16px;background:#fafbfd;">
           <div style="text-align:center;margin-bottom:12px;">
+            <img src="assets/images/stpb-logo.webp" alt="S.T.P.B Integrated Farms" style="width:48px;height:48px;object-fit:contain;border-radius:10px;background:#fafaf6;border:1px solid var(--border);padding:2px;margin:0 auto 6px;display:block;" />
             <strong style="font-size:15px;">S.T.P.B Livestock &amp; Dairy Farm</strong>
             <div style="font-size:11.5px;color:var(--text-muted);">OVER-THE-COUNTER POS RECEIPT</div>
             <div class="mono" style="font-size:12px;margin-top:4px;">${escapeHtml(order.invoice_number)} · ${formatDateTime(order.sold_at)}</div>
