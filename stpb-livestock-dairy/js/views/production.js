@@ -6,6 +6,7 @@
   const { escapeHtml, formatDate, openModal, closeModal, toast, Icons } = STPB.UI;
 
   let speciesFilter = "all";
+  let prodSectionTab = "batches"; // batches | breeding | health
 
   const SPECIES_LABELS = {
     cattle_dairy: "Dairy Cattle",
@@ -271,6 +272,8 @@
           <p class="page-subtitle">Determine what products are ready to sell in POS by logging slaughter cuts, daily milk, cheese batches, and egg grading.</p>
         </div>
         <div class="header-actions">
+          <button class="btn btn-secondary" id="btn-new-breeding">+ Log Breeding / AI</button>
+          <button class="btn btn-secondary" id="btn-new-health">+ Log Vet / Vaccine</button>
           <button class="btn btn-primary" id="btn-new-animal-batch">+ New Animal Batch</button>
         </div>
       </div>
@@ -299,15 +302,96 @@
       </div>
 
       <div class="toolbar">
-        <div class="tabs" id="species-tabs">
+        <div class="tabs" id="prod-section-tabs">
+          <button class="tab-btn ${prodSectionTab === "batches" ? "active" : ""}" data-sec="batches">Herds &amp; Processing (${batches.length})</button>
+          <button class="tab-btn ${prodSectionTab === "breeding" ? "active" : ""}" data-sec="breeding">Breeding &amp; AI Records (${(db.breeding_records || []).length})</button>
+          <button class="tab-btn ${prodSectionTab === "health" ? "active" : ""}" data-sec="health">Vet &amp; Vaccination Ledger (${(db.animal_health_records || []).length})</button>
+        </div>
+        ${
+          prodSectionTab === "batches"
+            ? `<div class="tabs" id="species-tabs">
           <button class="tab-btn ${speciesFilter === "all" ? "active" : ""}" data-sp="all">All Species (${batches.length})</button>
           <button class="tab-btn ${speciesFilter === "cattle_dairy" ? "active" : ""}" data-sp="cattle_dairy">Dairy Cattle</button>
           <button class="tab-btn ${speciesFilter === "cattle_beef" ? "active" : ""}" data-sp="cattle_beef">Beef Cattle</button>
           <button class="tab-btn ${speciesFilter === "swine" ? "active" : ""}" data-sp="swine">Swine</button>
-          <button class="tab-btn ${speciesFilter === "poultry" ? "active" : ""}" data-sp="poultry">Poultry (Broiler &amp; Layer)</button>
+          <button class="tab-btn ${speciesFilter === "poultry" ? "active" : ""}" data-sp="poultry">Poultry</button>
           <button class="tab-btn ${speciesFilter === "goat" ? "active" : ""}" data-sp="goat">Goats</button>
-        </div>
+        </div>`
+            : ""
+        }
       </div>
+
+      ${
+        prodSectionTab === "breeding"
+          ? `
+        <div class="card" style="padding:0;overflow:hidden;margin-bottom:22px;">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Date</th><th>Animal Batch</th><th>Method &amp; Sire</th><th>Dams</th><th>Expected Birth / Hatch</th><th>Offspring</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody>
+                ${(db.breeding_records || [])
+                  .map((br) => {
+                    const ab = batches.find((x) => x.id === br.animal_batch_id);
+                    const bCls = br.status === "completed" ? "badge-green" : br.status === "failed" ? "badge-red" : br.status === "confirmed_pregnant" ? "badge-blue" : "badge-purple";
+                    return `
+                      <tr>
+                        <td>${formatDate(br.breeding_date)}</td>
+                        <td><strong>${escapeHtml(ab ? ab.name : "Batch")}</strong></td>
+                        <td><div>${escapeHtml(br.method)}</div><div style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(br.sire_info || "—")}</div></td>
+                        <td class="mono">${br.dam_count}</td>
+                        <td>${formatDate(br.expected_birth_date)}</td>
+                        <td class="mono">${br.actual_offspring_count || 0}</td>
+                        <td><span class="badge ${bCls}">${escapeHtml(br.status.replace(/_/g, " "))}</span></td>
+                        <td>
+                          <div style="display:flex;gap:6px;">
+                            <button class="btn btn-secondary btn-sm" data-edit-br="${br.id}">Edit</button>
+                            <button class="btn btn-danger btn-sm" data-del-br="${br.id}">Delete</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  })
+                  .join("") || `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-muted);">No breeding records logged yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `
+          : prodSectionTab === "health"
+          ? `
+        <div class="card" style="padding:0;overflow:hidden;margin-bottom:22px;">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Date</th><th>Animal Batch</th><th>Type &amp; Treatment</th><th>Dosage</th><th>Withdrawal</th><th>Next Due</th><th>Vet / Staff</th><th>Actions</th></tr></thead>
+              <tbody>
+                ${(db.animal_health_records || [])
+                  .map((hr) => {
+                    const ab = batches.find((x) => x.id === hr.animal_batch_id);
+                    return `
+                      <tr>
+                        <td>${formatDate(hr.record_date)}</td>
+                        <td><strong>${escapeHtml(ab ? ab.name : "Batch")}</strong></td>
+                        <td><span class="badge badge-blue">${escapeHtml(hr.record_type)}</span><div style="font-weight:600;margin-top:3px;">${escapeHtml(hr.treatment_name)}</div></td>
+                        <td>${escapeHtml(hr.dosage || "—")}</td>
+                        <td class="mono">${hr.withdrawal_days || 0}d</td>
+                        <td>${formatDate(hr.next_due_date)}</td>
+                        <td style="font-size:12px;">${escapeHtml(hr.administered_by || "Vet")}</td>
+                        <td>
+                          <div style="display:flex;gap:6px;">
+                            <button class="btn btn-secondary btn-sm" data-edit-hr="${hr.id}">Edit</button>
+                            <button class="btn btn-danger btn-sm" data-del-hr="${hr.id}">Delete</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  })
+                  .join("") || `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-muted);">No veterinary or vaccination records logged yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `
+          : `
 
       <div class="card" style="padding:0;overflow:hidden;margin-bottom:22px;">
         <div class="table-wrap">
@@ -405,12 +489,168 @@
             </tbody>
           </table>
         </div>
-      </div>
+      </div>`
+      }
     `;
 
     const rerender = () => renderProduction(container, ctx);
 
+    function openBreedingModal(existing = null) {
+      if (!batches.length) { toast("Create an animal batch first.", "error"); return; }
+      const br = existing || {
+        animal_batch_id: batches[0].id,
+        breeding_date: STPB.Seed.isoDateOffset(0),
+        method: "Artificial Insemination",
+        sire_info: "",
+        dam_count: 10,
+        expected_birth_date: STPB.Seed.isoDateOffset(90),
+        actual_offspring_count: 0,
+        status: "active",
+        notes: "",
+      };
+      openModal({
+        title: existing ? "Edit Breeding / AI Record" : "Log Breeding / AI / Hatching Record",
+        bodyHtml: `
+          <form id="breeding-rec-form">
+            <div class="form-grid-2">
+              <div class="form-group"><label class="form-label">Animal Batch *</label>
+                <select class="form-control" name="animal_batch_id" required>
+                  ${batches.map((b) => `<option value="${b.id}" ${br.animal_batch_id === b.id ? "selected" : ""}>${escapeHtml(b.name)} (${escapeHtml(b.batch_code)})</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group"><label class="form-label">Method</label>
+                <select class="form-control" name="method">
+                  ${["Natural Mating", "Artificial Insemination", "Hatchery Incubation", "Embryo Transfer"].map((m) => `<option value="${m}" ${br.method === m ? "selected" : ""}>${m}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+            <div class="form-grid-3">
+              <div class="form-group"><label class="form-label">Breeding Date</label><input class="form-control" type="date" name="breeding_date" value="${br.breeding_date || ""}" required /></div>
+              <div class="form-group"><label class="form-label">Expected Birth / Hatch</label><input class="form-control" type="date" name="expected_birth_date" value="${br.expected_birth_date || ""}" /></div>
+              <div class="form-group"><label class="form-label">Status</label>
+                <select class="form-control" name="status">
+                  ${["active", "confirmed_pregnant", "completed", "failed"].map((st) => `<option value="${st}" ${br.status === st ? "selected" : ""}>${st.replace(/_/g, " ")}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+            <div class="form-grid-3">
+              <div class="form-group"><label class="form-label">Sire / Batch Source</label><input class="form-control" name="sire_info" value="${escapeHtml(br.sire_info)}" /></div>
+              <div class="form-group"><label class="form-label">Dams / Hens</label><input class="form-control mono" type="number" min="1" name="dam_count" value="${br.dam_count}" /></div>
+              <div class="form-group"><label class="form-label">Actual Offspring</label><input class="form-control mono" type="number" min="0" name="actual_offspring_count" value="${br.actual_offspring_count || 0}" /></div>
+            </div>
+            <div class="form-group" style="margin-bottom:0;"><label class="form-label">Notes</label><input class="form-control" name="notes" value="${escapeHtml(br.notes)}" /></div>
+          </form>
+        `,
+        footerHtml: `<button type="button" class="btn btn-secondary" onclick="STPB.UI.closeModal()">Cancel</button><button type="submit" form="breeding-rec-form" class="btn btn-primary">Save Breeding Record</button>`,
+        onMount(modal) {
+          modal.querySelector("#breeding-rec-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const payload = { id: existing ? br.id : undefined };
+            fd.forEach((v, k) => (payload[k] = v));
+            await STPB.Repo.saveBreedingRecord(payload);
+            closeModal();
+            prodSectionTab = "breeding";
+            toast("Breeding record saved.", "success");
+            rerender();
+          });
+        },
+      });
+    }
+
+    function openHealthModal(existing = null) {
+      if (!batches.length) { toast("Create an animal batch first.", "error"); return; }
+      const hr = existing || {
+        animal_batch_id: batches[0].id,
+        record_date: STPB.Seed.isoDateOffset(0),
+        record_type: "Vaccination",
+        treatment_name: "",
+        dosage: "",
+        withdrawal_days: 14,
+        next_due_date: STPB.Seed.isoDateOffset(90),
+        administered_by: "Dr. Elena Santos, DVM",
+        notes: "",
+      };
+      openModal({
+        title: existing ? "Edit Vet / Vaccination Record" : "Log Veterinary / Vaccination Record",
+        bodyHtml: `
+          <form id="health-rec-form">
+            <div class="form-grid-2">
+              <div class="form-group"><label class="form-label">Animal Batch *</label>
+                <select class="form-control" name="animal_batch_id" required>
+                  ${batches.map((b) => `<option value="${b.id}" ${hr.animal_batch_id === b.id ? "selected" : ""}>${escapeHtml(b.name)} (${escapeHtml(b.batch_code)})</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group"><label class="form-label">Record Type</label>
+                <select class="form-control" name="record_type">
+                  ${["Vaccination", "Deworming", "Treatment", "Biosecurity Check", "Mortality Audit"].map((t) => `<option value="${t}" ${hr.record_type === t ? "selected" : ""}>${t}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group"><label class="form-label">Vaccine / Treatment Name *</label><input class="form-control" name="treatment_name" value="${escapeHtml(hr.treatment_name)}" required /></div>
+              <div class="form-group"><label class="form-label">Dosage</label><input class="form-control" name="dosage" value="${escapeHtml(hr.dosage)}" placeholder="e.g. 2 mL IM" /></div>
+            </div>
+            <div class="form-grid-3">
+              <div class="form-group"><label class="form-label">Date</label><input class="form-control" type="date" name="record_date" value="${hr.record_date || ""}" required /></div>
+              <div class="form-group"><label class="form-label">Withdrawal (Days)</label><input class="form-control mono" type="number" min="0" name="withdrawal_days" value="${hr.withdrawal_days || 0}" /></div>
+              <div class="form-group"><label class="form-label">Next Due Date</label><input class="form-control" type="date" name="next_due_date" value="${hr.next_due_date || ""}" /></div>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group" style="margin-bottom:0;"><label class="form-label">Administered By</label><input class="form-control" name="administered_by" value="${escapeHtml(hr.administered_by)}" /></div>
+              <div class="form-group" style="margin-bottom:0;"><label class="form-label">Notes</label><input class="form-control" name="notes" value="${escapeHtml(hr.notes)}" /></div>
+            </div>
+          </form>
+        `,
+        footerHtml: `<button type="button" class="btn btn-secondary" onclick="STPB.UI.closeModal()">Cancel</button><button type="submit" form="health-rec-form" class="btn btn-primary">Save Vet Record</button>`,
+        onMount(modal) {
+          modal.querySelector("#health-rec-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const payload = { id: existing ? hr.id : undefined };
+            fd.forEach((v, k) => (payload[k] = v));
+            await STPB.Repo.saveAnimalHealthRecord(payload);
+            closeModal();
+            prodSectionTab = "health";
+            toast("Veterinary record saved.", "success");
+            rerender();
+          });
+        },
+      });
+    }
+
     container.querySelector("#btn-new-animal-batch").addEventListener("click", () => openAnimalBatchModal(null, rerender));
+    container.querySelector("#btn-new-breeding").addEventListener("click", () => openBreedingModal());
+    container.querySelector("#btn-new-health").addEventListener("click", () => openHealthModal());
+    container.querySelectorAll("#prod-section-tabs .tab-btn").forEach((b) => {
+      b.addEventListener("click", () => { prodSectionTab = b.getAttribute("data-sec"); rerender(); });
+    });
+    container.querySelectorAll("[data-edit-br]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const br = (db.breeding_records || []).find((x) => x.id === b.getAttribute("data-edit-br"));
+        if (br) openBreedingModal(br);
+      });
+    });
+    container.querySelectorAll("[data-del-br]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        await STPB.Repo.deleteBreedingRecord(b.getAttribute("data-del-br"));
+        toast("Breeding record deleted.", "info");
+        rerender();
+      });
+    });
+    container.querySelectorAll("[data-edit-hr]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const hr = (db.animal_health_records || []).find((x) => x.id === b.getAttribute("data-edit-hr"));
+        if (hr) openHealthModal(hr);
+      });
+    });
+    container.querySelectorAll("[data-del-hr]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        await STPB.Repo.deleteAnimalHealthRecord(b.getAttribute("data-del-hr"));
+        toast("Vet record deleted.", "info");
+        rerender();
+      });
+    });
     container.querySelectorAll("#species-tabs .tab-btn").forEach((b) => {
       b.addEventListener("click", () => {
         speciesFilter = b.getAttribute("data-sp");
