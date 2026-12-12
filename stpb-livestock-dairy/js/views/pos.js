@@ -81,6 +81,7 @@
 
     const cartItems = getActiveCartItems(db);
     const subtotal = cartItems.reduce((s, it) => s + it.qty * it.unitPrice, 0);
+    const activeShift = STPB.Repo.getActivePosShift();
 
     container.innerHTML = `
       <div class="page-header">
@@ -92,6 +93,12 @@
         <div class="header-actions">
           <span class="badge badge-blue">Cashier: ${escapeHtml(user.full_name)}</span>
           <span class="badge badge-green mono">Today OTC: ${formatMoney(shiftTotal)} (${todayOtcOrders.length})</span>
+          ${
+            activeShift
+              ? `<span class="badge badge-purple mono">${escapeHtml(activeShift.shift_code)} · Float ${formatMoney(activeShift.opening_cash)}</span>
+                 <button type="button" class="btn btn-secondary btn-sm" id="pos-close-shift-btn">Close Shift</button>`
+              : `<button type="button" class="btn btn-primary btn-sm" id="pos-open-shift-btn">Open POS Shift</button>`
+          }
         </div>
       </div>
 
@@ -230,6 +237,64 @@
     `;
 
     const rerender = () => renderPos(container, ctx);
+
+    const openShiftBtn = container.querySelector("#pos-open-shift-btn");
+    if (openShiftBtn) {
+      openShiftBtn.addEventListener("click", () => {
+        openModal({
+          title: "Open Cashier POS Shift",
+          bodyHtml: `
+            <form id="open-shift-form">
+              <div class="form-group"><label class="form-label">Opening Cash Float (₱) *</label><input class="form-control mono" type="number" min="0" step="0.01" name="opening_cash" value="3000" required /></div>
+              <div class="form-group" style="margin-bottom:0;"><label class="form-label">Shift Notes</label><input class="form-control" name="notes" placeholder="POS Counter #1 shift" /></div>
+            </form>
+          `,
+          footerHtml: `<button type="button" class="btn btn-secondary" onclick="STPB.UI.closeModal()">Cancel</button><button type="submit" form="open-shift-form" class="btn btn-primary">Open Shift</button>`,
+          onMount(modal) {
+            modal.querySelector("#open-shift-form").addEventListener("submit", async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.target);
+              await STPB.Repo.openPosShift({ opening_cash: fd.get("opening_cash"), notes: fd.get("notes") });
+              closeModal();
+              toast("POS Shift opened & recorded.", "success");
+              rerender();
+            });
+          },
+        });
+      });
+    }
+
+    const closeShiftBtn = container.querySelector("#pos-close-shift-btn");
+    if (closeShiftBtn && activeShift) {
+      closeShiftBtn.addEventListener("click", () => {
+        const expected = Number(activeShift.opening_cash || 0) + Number(activeShift.total_sales || 0);
+        openModal({
+          title: `Close Shift — ${activeShift.shift_code}`,
+          bodyHtml: `
+            <form id="close-shift-form">
+              <div style="margin-bottom:12px;padding:10px 12px;background:#f8fafc;border-radius:8px;font-size:12.5px;">
+                <div><strong>Opening Float:</strong> <span class="mono">${formatMoney(activeShift.opening_cash)}</span></div>
+                <div><strong>Shift Sales (${activeShift.tickets_count} tickets):</strong> <span class="mono">${formatMoney(activeShift.total_sales)}</span></div>
+                <div><strong>Expected Drawer Cash:</strong> <span class="mono">${formatMoney(expected)}</span></div>
+              </div>
+              <div class="form-group"><label class="form-label">Counted Closing Cash (₱) *</label><input class="form-control mono" type="number" min="0" step="0.01" name="closing_cash" value="${expected.toFixed(2)}" required /></div>
+              <div class="form-group" style="margin-bottom:0;"><label class="form-label">Closing Notes</label><input class="form-control" name="notes" value="${escapeHtml(activeShift.notes || "")}" /></div>
+            </form>
+          `,
+          footerHtml: `<button type="button" class="btn btn-secondary" onclick="STPB.UI.closeModal()">Cancel</button><button type="submit" form="close-shift-form" class="btn btn-primary">Close Shift</button>`,
+          onMount(modal) {
+            modal.querySelector("#close-shift-form").addEventListener("submit", async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.target);
+              await STPB.Repo.closePosShift(activeShift.id, { closing_cash: fd.get("closing_cash"), notes: fd.get("notes") });
+              closeModal();
+              toast(`Shift ${activeShift.shift_code} closed.`, "info");
+              rerender();
+            });
+          },
+        });
+      });
+    }
 
     container.querySelectorAll("#pos-cat-tabs .tab-btn").forEach((b) => {
       b.addEventListener("click", () => {
