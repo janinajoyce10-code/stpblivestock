@@ -954,6 +954,34 @@
         { id: "90000001-0001-4000-8000-000000000004", organization_id: ORG_ID, zone_name: "Blast Freezer C", target_temp_c: -18.0, current_temp_c: -18.4, humidity_pct: 65, status: "optimal", updated_at: isoTimestampOffset(0) },
         { id: "90000001-0001-4000-8000-000000000005", organization_id: ORG_ID, zone_name: "Egg Grading Room", target_temp_c: 14.0, current_temp_c: 13.8, humidity_pct: 72, status: "optimal", updated_at: isoTimestampOffset(0) },
       ],
+      purchase_order_items: [
+        { id: "81000001-0001-4000-8000-000000000001", organization_id: ORG_ID, purchase_order_id: "80000001-0001-4000-8000-000000000001", product_id: pBeefId, item_name: "Prime Grass-Fed Beef Ribeye (Supplemental Cut)", quantity: 40, unit: "kg", unit_cost: 405, line_total: 16200 },
+        { id: "81000001-0001-4000-8000-000000000002", organization_id: ORG_ID, purchase_order_id: "80000001-0001-4000-8000-000000000002", product_id: null, item_name: "Broiler Finisher Pellets & Dairy Mineral Premix", quantity: 50, unit: "sacks", unit_cost: 1450, line_total: 72500 },
+      ],
+      breeding_records: [
+        { id: "31000001-0001-4000-8000-000000000001", organization_id: ORG_ID, animal_batch_id: abCattleDairy, breeding_date: isoDateOffset(-120), method: "Artificial Insemination", sire_info: "AI Sire: HF-Prime #882", dam_count: 18, expected_birth_date: isoDateOffset(45), actual_offspring_count: 0, status: "confirmed_pregnant", notes: "Synchronized AI cycle; milk yield steady at 520L/day.", recorded_by: "Dr. Elena Santos, DVM" },
+        { id: "31000001-0001-4000-8000-000000000002", organization_id: ORG_ID, animal_batch_id: abSwine, breeding_date: isoDateOffset(-104), method: "Natural Mating", sire_info: "Duroc Terminal Boar #19", dam_count: 10, expected_birth_date: isoDateOffset(10), actual_offspring_count: 0, status: "confirmed_pregnant", notes: "10 sows confirmed pregnant; farrowing crates sanitized.", recorded_by: "Marco Villanueva" },
+        { id: "31000001-0001-4000-8000-000000000003", organization_id: ORG_ID, animal_batch_id: abGoat, breeding_date: isoDateOffset(-6), method: "Natural Mating", sire_info: "Buck: Boer King #07", dam_count: 12, expected_birth_date: isoDateOffset(144), actual_offspring_count: 0, status: "active", notes: "21-day mating observation window.", recorded_by: "Marco Villanueva" },
+      ],
+      animal_health_records: [
+        { id: "32000001-0001-4000-8000-000000000001", organization_id: ORG_ID, animal_batch_id: abCattleDairy, record_date: isoDateOffset(-25), record_type: "Vaccination", treatment_name: "FMD & Brucellosis Booster", dosage: "2 mL IM", withdrawal_days: 21, next_due_date: isoDateOffset(155), administered_by: "Dr. Elena Santos, DVM", notes: "Withdrawal period cleared; milk quality tested clean." },
+        { id: "32000001-0001-4000-8000-000000000002", organization_id: ORG_ID, animal_batch_id: abBroiler, record_date: isoDateOffset(-10), record_type: "Vaccination", treatment_name: "Newcastle Disease (ND) + IBD Booster", dosage: "Eye drop / Drinking water", withdrawal_days: 7, next_due_date: isoDateOffset(18), administered_by: "Dr. Elena Santos, DVM", notes: "Flock #27 100% covered; zero post-vax reaction." },
+      ],
+      cold_chain_logs: [
+        { id: "91000001-0001-4000-8000-000000000001", organization_id: ORG_ID, zone_id: "90000001-0001-4000-8000-000000000001", zone_name: "Cold Room A (Chiller)", recorded_temp_c: 2.1, humidity_pct: 82, status: "optimal", recorded_by: "Teresita Mendoza", notes: "Morning inspection within 0–4°C target.", recorded_at: isoTimestampOffset(0, 7, 30) },
+        { id: "91000001-0001-4000-8000-000000000002", organization_id: ORG_ID, zone_id: "90000001-0001-4000-8000-000000000002", zone_name: "Poultry Chiller B", recorded_temp_c: 2.8, humidity_pct: 85, status: "warning", recorded_by: "Teresita Mendoza", notes: "Defrost cycle completed; monitoring fan coil.", recorded_at: isoTimestampOffset(0, 10, 15) },
+      ],
+      pos_shifts: [
+        { id: "92000001-0001-4000-8000-000000000001", organization_id: ORG_ID, shift_code: "SHF-2026-001", cashier_name: "Clarisse Dizon", opening_cash: 3000, closing_cash: null, tickets_count: 1, total_sales: 4235, status: "open", opened_at: isoTimestampOffset(0, 8, 0), closed_at: null, notes: "POS Counter #1 morning shift active" },
+      ],
+      inventory_movements: [
+        { id: "93000001-0001-4000-8000-000000000001", organization_id: ORG_ID, product_id: pMilkId, batch_id: b2, movement_type: "production_in", qty_change: 95, reference_code: "LOT-DY-2408", reason: "Morning Holstein milking & pasteurization run", performed_by: "Marco Villanueva", created_at: isoTimestampOffset(0, 6, 30) },
+        { id: "93000001-0001-4000-8000-000000000002", organization_id: ORG_ID, product_id: pPorkId, batch_id: b9, movement_type: "sale_out", qty_change: -8, reference_code: "INV-2026-1046", reason: "OTC Counter POS checkout", performed_by: "Clarisse Dizon", created_at: isoTimestampOffset(0, 10, 45) },
+      ],
+      order_fulfillments: [
+        { id: "94000001-0001-4000-8000-000000000001", organization_id: ORG_ID, order_id: "f0000001-0001-4000-8000-000000000001", fulfillment_type: "delivery", driver_or_dock: "Cold-Van #1 (Driver: Noel)", dispatch_status: "Dispatched", scheduled_at: "Before 12:00 PM", completed_at: null, notes: "Cold-box van delivery to Harbor Bistro" },
+        { id: "94000001-0001-4000-8000-000000000002", organization_id: ORG_ID, order_id: "f0000001-0001-4000-8000-000000000002", fulfillment_type: "pickup_later", driver_or_dock: "Cold Dock Counter #2", dispatch_status: "Ready at Dock", scheduled_at: `${isoDateOffset(0)} 16:00`, completed_at: null, notes: "Staged for GreenLeaf driver pickup" },
+      ],
       staff: [
         { ...STPB.Config.ADMIN_PROFILE, pos_pin: "1001" },
         { id: "22222222-2222-4222-8222-222222222226", organization_id: ORG_ID, full_name: "Clarisse Dizon", role: "Cashier", email: "clarisse.pos@stpb-farm.ph", password: "Cashier1@2026", phone: "+63 917 555 0175", pos_pin: "2001", avatar_url: "", status: "active" },
