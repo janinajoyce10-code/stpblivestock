@@ -35,6 +35,8 @@
     });
 
     function openEditOrderModal(order) {
+      const ful = (db.order_fulfillments || []).find((f) => f.order_id === order.id);
+      const isOnline = order.order_channel === "online";
       openModal({
         title: `Update Order — ${order.invoice_number}`,
         bodyHtml: `
@@ -61,6 +63,26 @@
                 </select>
               </div>
             </div>
+            ${
+              isOnline
+                ? `
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label class="form-label">Driver / Cold-Dock Assignment</label>
+                  <input class="form-control" name="driver_or_dock" value="${escapeHtml(ful ? ful.driver_or_dock : order.fulfillment_type === "pickup_later" ? "Cold Dock Counter #2" : "Cold-Van #1")}" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Dispatch / Handoff Stage</label>
+                  <select class="form-control" name="dispatch_status">
+                    ${["Scheduled", "Packing", "Dispatched", "Ready at Dock", "Delivered", "Picked Up", "Cancelled"]
+                      .map((ds) => `<option value="${ds}" ${ful && ful.dispatch_status === ds ? "selected" : ""}>${ds}</option>`)
+                      .join("")}
+                  </select>
+                </div>
+              </div>
+            `
+                : ""
+            }
             <div class="form-group" style="margin-bottom:0;"><label class="form-label">Dispatch / Counter Notes</label><input class="form-control" name="notes" value="${escapeHtml(order.notes || "")}" /></div>
           </form>
         `,
@@ -74,6 +96,13 @@
               payment_status: fd.get("payment_status"),
               notes: fd.get("notes"),
             });
+            if (isOnline) {
+              await STPB.Repo.saveOrderFulfillment(order.id, {
+                driver_or_dock: fd.get("driver_or_dock"),
+                dispatch_status: fd.get("dispatch_status"),
+                notes: fd.get("notes"),
+              });
+            }
             closeModal();
             toast(`Updated ${order.invoice_number}.`, "success");
             renderSales(container, ctx);
@@ -127,12 +156,14 @@
                       : o.fulfillment_type === "delivery"
                       ? `<span class="badge badge-purple">Online Delivery</span>`
                       : `<span class="badge badge-amber">Pick Up Later</span>`;
+                  const ful = o.order_channel === "online" ? (db.order_fulfillments || []).find((f) => f.order_id === o.id) : null;
                   return `
                     <tr>
                       <td class="mono"><strong>${escapeHtml(o.invoice_number)}</strong><div style="font-size:11px;color:var(--text-muted);">${formatDateTime(o.sold_at)}</div></td>
                       <td>
                         ${chBadge}
                         <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">${escapeHtml(o.delivery_address || o.pickup_schedule || "Immediate counter")}</div>
+                        ${ful ? `<div style="font-size:11px;color:var(--blue-700);margin-top:2px;">${escapeHtml(ful.dispatch_status)} · ${escapeHtml(ful.driver_or_dock)}</div>` : ""}
                       </td>
                       <td>
                         <strong>${escapeHtml(o.customer_name)}</strong>
@@ -383,6 +414,35 @@
             `;
           })
           .join("")}
+      </div>
+
+      <div class="card" style="margin-bottom:22px;">
+        <div class="card-header">
+          <div><h3 class="card-title">Cold-Chain Temperature &amp; Humidity History (${(db.cold_chain_logs || []).length})</h3><p class="card-subtitle">Audit log recorded every time a zone temperature is logged or calibrated</p></div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Timestamp</th><th>Cold Zone</th><th>Temp (°C)</th><th>Humidity</th><th>Status</th><th>Logged By</th><th>Notes</th></tr></thead>
+            <tbody>
+              ${(db.cold_chain_logs || [])
+                .slice(0, 15)
+                .map(
+                  (cl) => `
+                <tr>
+                  <td style="font-size:12px;">${formatDateTime(cl.recorded_at)}</td>
+                  <td><strong>${escapeHtml(cl.zone_name)}</strong></td>
+                  <td class="mono"><strong>${cl.recorded_temp_c}°C</strong></td>
+                  <td class="mono">${cl.humidity_pct}%</td>
+                  <td><span class="badge ${cl.status === "optimal" ? "badge-green" : cl.status === "warning" ? "badge-amber" : "badge-red"}">${escapeHtml(cl.status.toUpperCase())}</span></td>
+                  <td style="font-size:12px;">${escapeHtml(cl.recorded_by || "Staff")}</td>
+                  <td style="font-size:12px;color:var(--text-muted);">${escapeHtml(cl.notes || "—")}</td>
+                </tr>
+              `
+                )
+                .join("") || `<tr><td colspan="7" style="text-align:center;padding:20px;color:var(--text-muted);">No temperature history logged yet.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div class="card">
@@ -697,6 +757,41 @@
               <button type="submit" class="btn btn-primary">Save Farm Settings</button>
             </div>
           </form>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:20px;">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Normalized PostgreSQL Tables (v3 · Non-Destructive)</h3>
+            <p class="card-subtitle">Run <code>supabase/upgrade_preserve_data.sql</code> on existing databases so zero existing data is lost.</p>
+          </div>
+          <span class="badge badge-green">19 Normalized Tables</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;font-size:12.5px;">
+          ${[
+            ["organizations", 1],
+            ["profiles", (db.staff || []).length],
+            ["products", (db.products || []).length],
+            ["product_batches", (db.product_batches || []).length],
+            ["inventory_movements", (db.inventory_movements || []).length],
+            ["animal_batches", (db.animal_batches || []).length],
+            ["production_logs", (db.production_logs || []).length],
+            ["breeding_records", (db.breeding_records || []).length],
+            ["animal_health_records", (db.animal_health_records || []).length],
+            ["suppliers", (db.suppliers || []).length],
+            ["purchase_orders", (db.purchase_orders || []).length],
+            ["purchase_order_items", (db.purchase_order_items || []).length],
+            ["customers", (db.customers || []).length],
+            ["sales_orders", (db.sales_orders || []).length],
+            ["sales_order_items", (db.sales_orders || []).reduce((s, o) => s + (o.items ? o.items.length : 0), 0)],
+            ["order_fulfillments", (db.order_fulfillments || []).length],
+            ["cold_storage_zones", (db.cold_storage_zones || []).length],
+            ["cold_chain_logs", (db.cold_chain_logs || []).length],
+            ["pos_shifts", (db.pos_shifts || []).length],
+          ]
+            .map(([tbl, cnt]) => `<div class="list-row" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;"><span class="mono">${tbl}</span><strong>${cnt}</strong></div>`)
+            .join("")}
         </div>
       </div>
     `;
