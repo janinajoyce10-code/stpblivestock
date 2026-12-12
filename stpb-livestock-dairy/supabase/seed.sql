@@ -110,3 +110,39 @@ INSERT INTO public.cold_storage_zones (id, organization_id, zone_name, target_te
   ('90000001-0001-4000-8000-000000000004', '11111111-1111-4111-8111-111111111111', 'Blast Freezer C', -18.0, -18.4, 65, 'optimal'),
   ('90000001-0001-4000-8000-000000000005', '11111111-1111-4111-8111-111111111111', 'Egg Grading Room', 14.0, 13.8, 72, 'optimal')
 ON CONFLICT (id) DO NOTHING;
+
+-- 10. Multi-Item Purchase Order Lines, Breeding, Health, Cold Logs, Shifts, Movements & Fulfillments (v3)
+INSERT INTO public.purchase_order_items (id, organization_id, purchase_order_id, product_id, item_name, quantity, unit, unit_cost, line_total) VALUES
+  ('81000001-0001-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', '80000001-0001-4000-8000-000000000001', 'a0000001-0001-4000-8000-000000000001', 'Prime Grass-Fed Beef Ribeye (Supplemental Cut)', 40, 'kg', 405.00, 16200.00),
+  ('81000001-0001-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', '80000001-0001-4000-8000-000000000002', NULL, 'Broiler Finisher Pellets & Dairy Mineral Premix', 50, 'sacks', 1450.00, 72500.00)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.breeding_records (id, organization_id, animal_batch_id, breeding_date, method, sire_info, dam_count, expected_birth_date, actual_offspring_count, status, notes, recorded_by) VALUES
+  ('31000001-0001-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'b0000001-0001-4000-8000-000000000001', CURRENT_DATE - 120, 'Artificial Insemination', 'AI Sire: HF-Prime #882', 18, CURRENT_DATE + 45, 0, 'confirmed_pregnant', 'Synchronized AI cycle; milk yield steady at 520L/day.', 'Dr. Elena Santos, DVM'),
+  ('31000001-0001-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', 'b0000001-0001-4000-8000-000000000003', CURRENT_DATE - 104, 'Natural Mating', 'Duroc Terminal Boar #19', 10, CURRENT_DATE + 10, 0, 'confirmed_pregnant', '10 sows confirmed pregnant; farrowing crates sanitized.', 'Marco Villanueva'),
+  ('31000001-0001-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111', 'b0000001-0001-4000-8000-000000000006', CURRENT_DATE - 6, 'Natural Mating', 'Buck: Boer King #07', 12, CURRENT_DATE + 144, 0, 'active', '21-day mating observation window.', 'Marco Villanueva')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.animal_health_records (id, organization_id, animal_batch_id, record_date, record_type, treatment_name, dosage, withdrawal_days, next_due_date, administered_by, notes) VALUES
+  ('32000001-0001-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'b0000001-0001-4000-8000-000000000001', CURRENT_DATE - 25, 'Vaccination', 'FMD & Brucellosis Booster', '2 mL IM', 21, CURRENT_DATE + 155, 'Dr. Elena Santos, DVM', 'Withdrawal period cleared; milk quality tested clean.'),
+  ('32000001-0001-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', 'b0000001-0001-4000-8000-000000000004', CURRENT_DATE - 10, 'Vaccination', 'Newcastle Disease (ND) + IBD Booster', 'Eye drop / Drinking water', 7, CURRENT_DATE + 18, 'Dr. Elena Santos, DVM', 'Flock #27 100% covered; zero post-vax reaction.')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.cold_chain_logs (id, organization_id, zone_id, zone_name, recorded_temp_c, humidity_pct, status, recorded_by, notes, recorded_at) VALUES
+  ('91000001-0001-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', '90000001-0001-4000-8000-000000000001', 'Cold Room A (Chiller)', 2.1, 82, 'optimal', 'Teresita Mendoza', 'Morning inspection within 0–4°C target.', NOW() - INTERVAL '2 hours'),
+  ('91000001-0001-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', '90000001-0001-4000-8000-000000000002', 'Poultry Chiller B', 2.8, 85, 'warning', 'Teresita Mendoza', 'Defrost cycle completed; monitoring fan coil.', NOW() - INTERVAL '30 minutes')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.pos_shifts (id, organization_id, shift_code, cashier_name, opening_cash, closing_cash, tickets_count, total_sales, status, opened_at, notes) VALUES
+  ('92000001-0001-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'SHF-2026-001', 'Clarisse Dizon', 3000.00, NULL, 1, 4235.00, 'open', NOW() - INTERVAL '3 hours', 'POS Counter #1 morning shift active')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.inventory_movements (id, organization_id, product_id, batch_id, movement_type, qty_change, reference_code, reason, performed_by, created_at) VALUES
+  ('93000001-0001-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'a0000001-0001-4000-8000-000000000005', 'd0000001-0001-4000-8000-000000000002', 'production_in', 95, 'LOT-DY-2408', 'Morning Holstein milking & pasteurization run', 'Marco Villanueva', NOW() - INTERVAL '4 hours'),
+  ('93000001-0001-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', 'a0000001-0001-4000-8000-000000000002', 'd0000001-0001-4000-8000-000000000009', 'sale_out', -8, 'INV-2026-1046', 'OTC Counter POS checkout', 'Clarisse Dizon', NOW() - INTERVAL '30 minutes')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.order_fulfillments (id, organization_id, order_id, fulfillment_type, driver_or_dock, dispatch_status, scheduled_at, notes) VALUES
+  ('94000001-0001-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'f0000001-0001-4000-8000-000000000001', 'delivery', 'Cold-Van #1 (Driver: Noel)', 'Dispatched', 'Before 12:00 PM', 'Cold-box van delivery to Harbor Bistro'),
+  ('94000001-0001-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', 'f0000001-0001-4000-8000-000000000002', 'pickup_later', 'Cold Dock Counter #2', 'Ready at Dock', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD') || ' 16:00', 'Staged for GreenLeaf driver pickup')
+ON CONFLICT (id) DO NOTHING;
