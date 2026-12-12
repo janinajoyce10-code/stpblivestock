@@ -3,8 +3,9 @@
  */
 (function (global) {
   const STPB = (global.STPB = global.STPB || {});
-  const { escapeHtml, formatDate, formatMoney, openModal, closeModal, toast, Icons } = STPB.UI;
+  const { escapeHtml, formatDate, formatDateTime, formatMoney, openModal, closeModal, toast, Icons } = STPB.UI;
 
+  let invViewTab = "batches"; // batches | movements
   let statusFilter = "all";
   let catFilter = "all";
 
@@ -174,6 +175,45 @@
       </div>
 
       <div class="toolbar">
+        <div class="tabs" id="inv-view-tabs">
+          <button class="tab-btn ${invViewTab === "batches" ? "active" : ""}" data-vtab="batches">FEFO Batches (${enriched.length})</button>
+          <button class="tab-btn ${invViewTab === "movements" ? "active" : ""}" data-vtab="movements">Stock Movement &amp; Spoilage Ledger (${(db.inventory_movements || []).length})</button>
+        </div>
+      </div>
+
+      ${
+        invViewTab === "movements"
+          ? `
+        <div class="card" style="padding:0;overflow:hidden;">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Timestamp</th><th>Movement Type</th><th>Product</th><th>Qty Change</th><th>Reference</th><th>Reason / Source</th><th>Staff</th></tr></thead>
+              <tbody>
+                ${(db.inventory_movements || [])
+                  .map((m) => {
+                    const prod = db.products.find((p) => p.id === m.product_id);
+                    const isPos = Number(m.qty_change) > 0;
+                    const typeBadge = m.movement_type === "spoilage_dispose" ? "badge-red" : isPos ? "badge-green" : "badge-blue";
+                    return `
+                      <tr>
+                        <td style="font-size:12px;">${formatDateTime(m.created_at)}</td>
+                        <td><span class="badge ${typeBadge}">${escapeHtml(m.movement_type.replace(/_/g, " "))}</span></td>
+                        <td><strong>${escapeHtml(prod ? prod.name : "Product")}</strong></td>
+                        <td class="mono" style="font-weight:700;color:${isPos ? "var(--green-600)" : "var(--red-600)"};">${isPos ? "+" : ""}${m.qty_change} ${escapeHtml(prod ? prod.unit : "")}</td>
+                        <td class="mono">${escapeHtml(m.reference_code || "—")}</td>
+                        <td style="font-size:12.5px;color:var(--text-secondary);">${escapeHtml(m.reason || "—")}</td>
+                        <td style="font-size:12px;">${escapeHtml(m.performed_by || "System")}</td>
+                      </tr>
+                    `;
+                  })
+                  .join("") || `<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--text-muted);">No inventory movements recorded yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `
+          : `
+      <div class="toolbar">
         <div class="tabs" id="inv-status-tabs">
           <button class="tab-btn ${statusFilter === "all" ? "active" : ""}" data-st="all">All Lots (${enriched.length})</button>
           <button class="tab-btn ${statusFilter === "expiring_soon" ? "active" : ""}" data-st="expiring_soon">Expiring Soon (${expSoonCount})</button>
@@ -249,12 +289,16 @@
             </tbody>
           </table>
         </div>
-      </div>
+      </div>`
+      }
     `;
 
     const rerender = () => renderInventory(container, ctx);
 
     container.querySelector("#btn-add-batch").addEventListener("click", () => openAddBatchModal(rerender));
+    container.querySelectorAll("#inv-view-tabs .tab-btn").forEach((b) => {
+      b.addEventListener("click", () => { invViewTab = b.getAttribute("data-vtab"); rerender(); });
+    });
     container.querySelectorAll("#inv-status-tabs .tab-btn").forEach((b) => {
       b.addEventListener("click", () => { statusFilter = b.getAttribute("data-st"); rerender(); });
     });
