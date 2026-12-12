@@ -50,14 +50,38 @@
   function ensureCollections(s) {
     s.suppliers = s.suppliers || [];
     s.purchase_orders = s.purchase_orders || [];
+    s.purchase_order_items = s.purchase_order_items || [];
     s.staff = s.staff || [];
     s.customers = s.customers || [];
     s.sales_orders = s.sales_orders || [];
     s.cold_storage_zones = s.cold_storage_zones || [];
+    s.cold_chain_logs = s.cold_chain_logs || [];
     s.production_logs = s.production_logs || [];
     s.animal_batches = s.animal_batches || [];
+    s.breeding_records = s.breeding_records || [];
+    s.animal_health_records = s.animal_health_records || [];
     s.product_batches = s.product_batches || [];
     s.products = s.products || [];
+    s.inventory_movements = s.inventory_movements || [];
+    s.pos_shifts = s.pos_shifts || [];
+    s.order_fulfillments = s.order_fulfillments || [];
+
+    // Non-destructive backfill for existing upgraded workspaces (never removes existing rows)
+    if (!s.purchase_order_items.length && s.purchase_orders.length) {
+      s.purchase_orders.forEach((po) => {
+        s.purchase_order_items.push({
+          id: uuid(),
+          organization_id: STPB.Config.ORG_ID,
+          purchase_order_id: po.id,
+          product_id: po.product_id || null,
+          item_name: po.item_name,
+          quantity: Number(po.quantity || 1),
+          unit: po.unit || "units",
+          unit_cost: Number(po.unit_cost || 0),
+          line_total: Number(po.total_cost || 0),
+        });
+      });
+    }
 
     // Backfill default passwords if an earlier localStorage snapshot lacks password fields
     const staffDefaults = {
@@ -328,18 +352,44 @@
     const client = STPB.Supabase.getClient();
     if (!client) return { ok: false, message: "Supabase integration is not configured." };
     try {
-      const [orgRes, profRes, prodRes, batchRes, aniRes, logRes, supRes, poRes, custRes, salesRes, zoneRes] = await Promise.all([
+      const [
+        orgRes,
+        profRes,
+        prodRes,
+        batchRes,
+        aniRes,
+        logRes,
+        breedRes,
+        healthRes,
+        supRes,
+        poRes,
+        poItemsRes,
+        custRes,
+        salesRes,
+        fulfillRes,
+        zoneRes,
+        coldLogRes,
+        shiftRes,
+        movRes,
+      ] = await Promise.all([
         client.from("organizations").select("*").eq("id", STPB.Config.ORG_ID).maybeSingle(),
         client.from("profiles").select("*").order("full_name", { ascending: true }),
         client.from("products").select("*").order("created_at", { ascending: false }),
         client.from("product_batches").select("*").order("expiration_date", { ascending: true }),
         client.from("animal_batches").select("*").order("created_at", { ascending: false }),
         client.from("production_logs").select("*").order("log_date", { ascending: false }),
+        client.from("breeding_records").select("*").order("breeding_date", { ascending: false }),
+        client.from("animal_health_records").select("*").order("record_date", { ascending: false }),
         client.from("suppliers").select("*").order("name", { ascending: true }),
         client.from("purchase_orders").select("*").order("created_at", { ascending: false }),
+        client.from("purchase_order_items").select("*").order("created_at", { ascending: true }),
         client.from("customers").select("*").order("name", { ascending: true }),
         client.from("sales_orders").select("*, items:sales_order_items(*)").order("sold_at", { ascending: false }),
+        client.from("order_fulfillments").select("*").order("updated_at", { ascending: false }),
         client.from("cold_storage_zones").select("*").order("zone_name", { ascending: true }),
+        client.from("cold_chain_logs").select("*").order("recorded_at", { ascending: false }).limit(80),
+        client.from("pos_shifts").select("*").order("opened_at", { ascending: false }).limit(50),
+        client.from("inventory_movements").select("*").order("created_at", { ascending: false }).limit(120),
       ]);
       const db = getState();
       if (!orgRes.error && orgRes.data) db.organization = { ...db.organization, ...orgRes.data };
@@ -348,21 +398,27 @@
       if (!batchRes.error && batchRes.data) db.product_batches = batchRes.data;
       if (!aniRes.error && aniRes.data) db.animal_batches = aniRes.data;
       if (!logRes.error && logRes.data) db.production_logs = logRes.data;
+      if (!breedRes.error && breedRes.data) db.breeding_records = breedRes.data;
+      if (!healthRes.error && healthRes.data) db.animal_health_records = healthRes.data;
       if (!supRes.error && supRes.data) db.suppliers = supRes.data;
       if (!poRes.error && poRes.data) db.purchase_orders = poRes.data;
+      if (!poItemsRes.error && poItemsRes.data) db.purchase_order_items = poItemsRes.data;
       if (!custRes.error && custRes.data) db.customers = custRes.data;
       if (!salesRes.error && salesRes.data) db.sales_orders = salesRes.data;
+      if (!fulfillRes.error && fulfillRes.data) db.order_fulfillments = fulfillRes.data;
       if (!zoneRes.error && zoneRes.data) db.cold_storage_zones = zoneRes.data;
+      if (!coldLogRes.error && coldLogRes.data) db.cold_chain_logs = coldLogRes.data;
+      if (!shiftRes.error && shiftRes.data) db.pos_shifts = shiftRes.data;
+      if (!movRes.error && movRes.data) db.inventory_movements = movRes.data;
       saveState(true);
-      return { ok: true, message: "Synced live data from Supabase." };
+      return { ok: true, message: "Synced all tables from Supabase." };
     } catch (err) {
       return { ok: false, message: err.message };
     }
   }
 
   /**
-   * Pushes the current workspace catalog, animal batches, suppliers, customers,
-   * cold zones, and profiles to a newly connected Supabase database.
+   * Non-destructively upserts all 19 workspace tables to Supabase (preserves existing DB data).
    */
   async function pushWorkspaceToSupabase() {
     const client = STPB.Supabase.getClient();
@@ -401,6 +457,10 @@
         const rPo = await client.from("purchase_orders").upsert(db.purchase_orders);
         if (rPo.error) throw rPo.error;
       }
+      if ((db.purchase_order_items || []).length) {
+        const rPoi = await client.from("purchase_order_items").upsert(db.purchase_order_items);
+        if (rPoi.error) throw rPoi.error;
+      }
       if (db.product_batches.length) {
         const rBat = await client.from("product_batches").upsert(db.product_batches);
         if (rBat.error) throw rBat.error;
@@ -414,9 +474,25 @@
         const rZone = await client.from("cold_storage_zones").upsert(db.cold_storage_zones);
         if (rZone.error) throw rZone.error;
       }
+      if ((db.cold_chain_logs || []).length) {
+        const rCold = await client.from("cold_chain_logs").upsert(db.cold_chain_logs);
+        if (rCold.error) throw rCold.error;
+      }
       if (db.production_logs.length) {
         const rLogs = await client.from("production_logs").upsert(db.production_logs);
         if (rLogs.error) throw rLogs.error;
+      }
+      if ((db.breeding_records || []).length) {
+        const rBreed = await client.from("breeding_records").upsert(db.breeding_records);
+        if (rBreed.error) throw rBreed.error;
+      }
+      if ((db.animal_health_records || []).length) {
+        const rHealth = await client.from("animal_health_records").upsert(db.animal_health_records);
+        if (rHealth.error) throw rHealth.error;
+      }
+      if ((db.pos_shifts || []).length) {
+        const rShifts = await client.from("pos_shifts").upsert(db.pos_shifts);
+        if (rShifts.error) throw rShifts.error;
       }
       if (db.sales_orders.length) {
         const orderRows = db.sales_orders.map(({ items: _it, ...row }) => row);
@@ -442,9 +518,17 @@
           if (rItems.error) throw rItems.error;
         }
       }
-      return { ok: true, message: "All 12 workspace tables pushed to Supabase successfully!" };
+      if ((db.order_fulfillments || []).length) {
+        const rFul = await client.from("order_fulfillments").upsert(db.order_fulfillments);
+        if (rFul.error) throw rFul.error;
+      }
+      if ((db.inventory_movements || []).length) {
+        const rMov = await client.from("inventory_movements").upsert(db.inventory_movements);
+        if (rMov.error) throw rMov.error;
+      }
+      return { ok: true, message: "All 19 normalized workspace tables synced safely without deleting existing records!" };
     } catch (err) {
-      return { ok: false, message: err.message || "Supabase sync error. Check RLS & schema.sql." };
+      return { ok: false, message: err.message || "Supabase sync error. Check RLS & upgrade_preserve_data.sql." };
     }
   }
 
@@ -584,6 +668,27 @@
     return { ok: true };
   }
 
+  // ---- Inventory Movements Ledger (FEFO & Spoilage Audit) ----
+  async function logInventoryMovement({ product_id, batch_id = null, movement_type, qty_change, reference_code = "", reason = "" }) {
+    const db = getState();
+    const rec = {
+      id: uuid(),
+      organization_id: STPB.Config.ORG_ID,
+      product_id: product_id || null,
+      batch_id: batch_id || null,
+      movement_type,
+      qty_change: Number(qty_change || 0),
+      reference_code: String(reference_code || ""),
+      reason: String(reason || ""),
+      performed_by: getSession()?.user?.full_name || STPB.Config.ADMIN_PROFILE.full_name,
+      created_at: new Date().toISOString(),
+    };
+    db.inventory_movements.unshift(rec);
+    saveState(true);
+    await pushToSupabase("inventory_movements", "insert", rec, rec.id);
+    return rec;
+  }
+
   // ---- Product Batches CRUD ----
   async function addProductBatch(input) {
     const db = getState();
@@ -619,6 +724,14 @@
     db.product_batches.unshift(batch);
     saveState(true);
     await pushToSupabase("product_batches", "upsert", batch, batch.id);
+    await logInventoryMovement({
+      product_id: batch.product_id,
+      batch_id: batch.id,
+      movement_type: batch.source_po_id ? "po_receive" : "production_in",
+      qty_change: qty,
+      reference_code: batch.batch_code,
+      reason: batch.origin_label || "New batch logged",
+    });
     return batch;
   }
 
@@ -626,10 +739,21 @@
     const db = getState();
     const batch = db.product_batches.find((b) => b.id === batchId);
     if (!batch) return null;
+    const prevQty = Number(batch.remaining_qty || 0);
     if (action === "dispose") {
       batch.status = "disposed";
       batch.remaining_qty = 0;
       batch.notes = payload.notes || `Disposed on ${STPB.Seed.isoDateOffset(0)}`;
+      if (prevQty > 0) {
+        await logInventoryMovement({
+          product_id: batch.product_id,
+          batch_id: batch.id,
+          movement_type: "spoilage_dispose",
+          qty_change: -prevQty,
+          reference_code: batch.batch_code,
+          reason: batch.notes,
+        });
+      }
     } else if (action === "quarantine") {
       batch.status = "quarantined";
     } else if (action === "markdown") {
@@ -641,6 +765,17 @@
       if (payload.remaining_qty !== undefined) batch.remaining_qty = Math.max(0, Number(payload.remaining_qty));
       if (payload.notes !== undefined) batch.notes = payload.notes;
       batch.status = computeBatchStatus({ ...batch, status: "fresh" }, db.organization.expiry_warning_days);
+      const diff = Number((Number(batch.remaining_qty) - prevQty).toFixed(2));
+      if (diff !== 0) {
+        await logInventoryMovement({
+          product_id: batch.product_id,
+          batch_id: batch.id,
+          movement_type: "adjustment",
+          qty_change: diff,
+          reference_code: batch.batch_code,
+          reason: batch.notes || "Manual batch stock adjustment",
+        });
+      }
     }
     saveState(true);
     await pushToSupabase("product_batches", "update", batch, batchId);
@@ -788,7 +923,81 @@
     await pushToSupabase("production_logs", "delete", null, logId);
   }
 
-  // ---- Suppliers & Admin Purchase Orders CRUD ----
+  // ---- Breeding & Animal Health Records CRUD (v3) ----
+  async function saveBreedingRecord(input) {
+    const db = getState();
+    const record = {
+      id: input.id || uuid(),
+      organization_id: STPB.Config.ORG_ID,
+      animal_batch_id: input.animal_batch_id,
+      breeding_date: input.breeding_date || STPB.Seed.isoDateOffset(0),
+      method: input.method || "Natural Mating",
+      sire_info: (input.sire_info || "").trim(),
+      dam_count: Math.max(1, Number(input.dam_count || 1)),
+      expected_birth_date: input.expected_birth_date || null,
+      actual_offspring_count: Math.max(0, Number(input.actual_offspring_count || 0)),
+      status: input.status || "active",
+      notes: (input.notes || "").trim(),
+      recorded_by: getSession()?.user?.full_name || STPB.Config.ADMIN_PROFILE.full_name,
+      created_at: input.created_at || new Date().toISOString(),
+    };
+    const idx = db.breeding_records.findIndex((r) => r.id === record.id);
+    if (idx >= 0) db.breeding_records[idx] = record;
+    else db.breeding_records.unshift(record);
+    saveState(true);
+    await pushToSupabase("breeding_records", "upsert", record, record.id);
+    return record;
+  }
+
+  async function deleteBreedingRecord(id) {
+    const db = getState();
+    db.breeding_records = db.breeding_records.filter((r) => r.id !== id);
+    saveState(true);
+    await pushToSupabase("breeding_records", "delete", null, id);
+  }
+
+  async function saveAnimalHealthRecord(input) {
+    const db = getState();
+    const record = {
+      id: input.id || uuid(),
+      organization_id: STPB.Config.ORG_ID,
+      animal_batch_id: input.animal_batch_id,
+      record_date: input.record_date || STPB.Seed.isoDateOffset(0),
+      record_type: input.record_type || "Vaccination",
+      treatment_name: (input.treatment_name || "").trim(),
+      dosage: (input.dosage || "").trim(),
+      withdrawal_days: Math.max(0, Number(input.withdrawal_days || 0)),
+      next_due_date: input.next_due_date || null,
+      administered_by: (input.administered_by || getSession()?.user?.full_name || "Dr. Elena Santos, DVM").trim(),
+      notes: (input.notes || "").trim(),
+      created_at: input.created_at || new Date().toISOString(),
+    };
+    const idx = db.animal_health_records.findIndex((r) => r.id === record.id);
+    if (idx >= 0) db.animal_health_records[idx] = record;
+    else db.animal_health_records.unshift(record);
+    const batch = db.animal_batches.find((a) => a.id === record.animal_batch_id);
+    if (batch && record.record_type === "Vaccination") {
+      batch.last_vaccinated_at = record.record_date;
+      await pushToSupabase("animal_batches", "update", { last_vaccinated_at: batch.last_vaccinated_at }, batch.id);
+    }
+    saveState(true);
+    await pushToSupabase("animal_health_records", "upsert", record, record.id);
+    return record;
+  }
+
+  async function deleteAnimalHealthRecord(id) {
+    const db = getState();
+    db.animal_health_records = db.animal_health_records.filter((r) => r.id !== id);
+    saveState(true);
+    await pushToSupabase("animal_health_records", "delete", null, id);
+  }
+
+  // ---- Suppliers & Multi-Item Admin Purchase Orders CRUD ----
+  function getPurchaseOrderItems(poId) {
+    const db = getState();
+    return (db.purchase_order_items || []).filter((it) => it.purchase_order_id === poId);
+  }
+
   async function saveSupplier(input) {
     const db = getState();
     const record = {
@@ -821,22 +1030,59 @@
   async function savePurchaseOrder(input) {
     const db = getState();
     const sup = db.suppliers.find((s) => s.id === input.supplier_id);
-    const prod = input.product_id ? db.products.find((p) => p.id === input.product_id) : null;
-    const qty = Math.max(1, Number(input.quantity || 1));
-    const unitCost = Number(input.unit_cost || (prod ? prod.cost_price : 0));
+    const poId = input.id || uuid();
+
+    const rawLines = Array.isArray(input.items) && input.items.length
+      ? input.items
+      : [
+          {
+            product_id: input.product_id || null,
+            item_name: input.item_name || "",
+            quantity: input.quantity || 1,
+            unit: input.unit || "units",
+            unit_cost: input.unit_cost || 0,
+          },
+        ];
+
+    const normalizedLines = rawLines
+      .map((line) => {
+        const prod = line.product_id ? db.products.find((p) => p.id === line.product_id) : null;
+        const qty = Math.max(0.5, Number(line.quantity || 1));
+        const unitCost = Number(line.unit_cost ?? (prod ? prod.cost_price : 0));
+        return {
+          id: line.id || uuid(),
+          organization_id: STPB.Config.ORG_ID,
+          purchase_order_id: poId,
+          product_id: prod ? prod.id : null,
+          item_name: (line.item_name || (prod ? prod.name : "")).trim() || "Supplier Item",
+          quantity: qty,
+          unit: (line.unit || (prod ? prod.unit : "units")).trim(),
+          unit_cost: unitCost,
+          line_total: Number((qty * unitCost).toFixed(2)),
+        };
+      })
+      .filter((l) => l.quantity > 0);
+
+    const first = normalizedLines[0] || { product_id: null, item_name: "Supply Order", quantity: 1, unit: "units", unit_cost: 0, line_total: 0 };
+    const totalQty = normalizedLines.reduce((s, l) => s + l.quantity, 0);
+    const totalCost = Number(normalizedLines.reduce((s, l) => s + l.line_total, 0).toFixed(2));
+    const summaryName =
+      normalizedLines.length > 1
+        ? `${first.item_name} (+${normalizedLines.length - 1} more items)`
+        : first.item_name;
 
     const record = {
-      id: input.id || uuid(),
+      id: poId,
       organization_id: STPB.Config.ORG_ID,
       po_number: (input.po_number || `PO-2026-${String(42 + db.purchase_orders.length).padStart(3, "0")}`).toUpperCase(),
       supplier_id: sup ? sup.id : null,
       supplier_name: sup ? sup.name : input.supplier_name || "External Supplier",
-      product_id: prod ? prod.id : null,
-      item_name: prod ? prod.name : (input.item_name || "").trim(),
-      quantity: qty,
-      unit: prod ? prod.unit : input.unit || "units",
-      unit_cost: unitCost,
-      total_cost: Number((qty * unitCost).toFixed(2)),
+      product_id: first.product_id,
+      item_name: summaryName,
+      quantity: totalQty,
+      unit: normalizedLines.length > 1 ? "mixed" : first.unit,
+      unit_cost: first.unit_cost,
+      total_cost: totalCost,
       expected_date: input.expected_date || STPB.Seed.isoDateOffset(2),
       status: input.status || "Ordered",
       notes: (input.notes || "").trim(),
@@ -847,8 +1093,20 @@
     const idx = db.purchase_orders.findIndex((po) => po.id === record.id);
     if (idx >= 0) db.purchase_orders[idx] = record;
     else db.purchase_orders.unshift(record);
+
+    // Replace line items safely in state and Supabase for this PO
+    db.purchase_order_items = (db.purchase_order_items || []).filter((it) => it.purchase_order_id !== poId);
+    db.purchase_order_items.push(...normalizedLines);
+
     saveState(true);
     await pushToSupabase("purchase_orders", "upsert", record, record.id);
+    const client = STPB.Supabase.getClient();
+    if (client) {
+      await client.from("purchase_order_items").delete().eq("purchase_order_id", poId);
+      if (normalizedLines.length) {
+        await client.from("purchase_order_items").upsert(normalizedLines);
+      }
+    }
     return record;
   }
 
@@ -858,30 +1116,40 @@
     if (!po) return { ok: false, message: "Purchase order not found." };
     po.status = "Received";
 
-    let createdBatch = null;
-    if (po.product_id) {
-      const prod = db.products.find((p) => p.id === po.product_id);
-      createdBatch = await addProductBatch({
-        product_id: po.product_id,
+    const poLines = getPurchaseOrderItems(poId);
+    const linesToReceive = poLines.length
+      ? poLines
+      : po.product_id
+      ? [{ product_id: po.product_id, item_name: po.item_name, quantity: po.quantity }]
+      : [];
+
+    const createdBatches = [];
+    for (let i = 0; i < linesToReceive.length; i += 1) {
+      const line = linesToReceive[i];
+      if (!line.product_id) continue;
+      const prod = db.products.find((p) => p.id === line.product_id);
+      const batch = await addProductBatch({
+        product_id: line.product_id,
         source_po_id: po.id,
         origin_type: "supplier_purchase",
         origin_label: `Supplier · ${po.po_number}`,
-        batch_code: `SUP-${po.po_number.replace(/[^A-Z0-9]/g, "").slice(-6)}`,
+        batch_code: `SUP-${po.po_number.replace(/[^A-Z0-9]/g, "").slice(-5)}${linesToReceive.length > 1 ? `-${i + 1}` : ""}`,
         production_date: STPB.Seed.isoDateOffset(0),
         expiration_date: expirationDate || STPB.Seed.isoDateOffset(prod ? prod.default_shelf_life_days : 7),
-        initial_qty: Number(po.quantity),
-        notes: `Received from ${po.supplier_name} (${po.po_number})`,
+        initial_qty: Number(line.quantity),
+        notes: `Received ${line.item_name} from ${po.supplier_name} (${po.po_number})`,
       });
-    } else {
-      saveState(true);
+      createdBatches.push(batch);
     }
+    saveState(true);
     await pushToSupabase("purchase_orders", "update", { status: "Received" }, poId);
-    return { ok: true, po, createdBatch };
+    return { ok: true, po, createdBatch: createdBatches[0] || null, createdBatches };
   }
 
   async function deletePurchaseOrder(poId) {
     const db = getState();
     db.purchase_orders = db.purchase_orders.filter((p) => p.id !== poId);
+    db.purchase_order_items = (db.purchase_order_items || []).filter((it) => it.purchase_order_id !== poId);
     saveState(true);
     await pushToSupabase("purchase_orders", "delete", null, poId);
   }
@@ -1045,7 +1313,86 @@
         if (!bRes.synced && bRes.error) syncErrors.push(`batch ${b.batch_code}: ${bRes.error}`);
       }
     }
+
+    // Record stock movements, online fulfillment tracking, and OTC shift rollup
+    for (const item of lineItems) {
+      await logInventoryMovement({
+        product_id: item.product_id,
+        batch_id: item.batch_id,
+        movement_type: order_channel === "online" ? "online_out" : "sale_out",
+        qty_change: -Number(item.quantity),
+        reference_code: order.invoice_number,
+        reason: order_channel === "online" ? `Online ${fulfillment_type}` : "Counter POS Sale",
+      });
+    }
+
+    if (order_channel === "online" && (fulfillment_type === "delivery" || fulfillment_type === "pickup_later")) {
+      const ful = {
+        id: uuid(),
+        organization_id: STPB.Config.ORG_ID,
+        order_id: order.id,
+        fulfillment_type,
+        driver_or_dock: fulfillment_type === "delivery" ? "Cold-Van Dispatch (Pending)" : "Cold Dock Counter #2",
+        dispatch_status: fulfillment_type === "delivery" ? "Scheduled" : "Packing",
+        scheduled_at: fulfillment_type === "delivery" ? order.delivery_address : order.pickup_schedule,
+        completed_at: null,
+        notes: order.notes || "",
+        updated_at: new Date().toISOString(),
+      };
+      db.order_fulfillments.unshift(ful);
+      saveState(true);
+      if (client) await pushToSupabase("order_fulfillments", "upsert", ful, ful.id);
+    }
+
+    if (order_channel === "over_the_counter") {
+      const openShift = (db.pos_shifts || []).find((sh) => sh.status === "open");
+      if (openShift) {
+        openShift.tickets_count = Number(openShift.tickets_count || 0) + 1;
+        openShift.total_sales = Number((Number(openShift.total_sales || 0) + totalAmount).toFixed(2));
+        saveState(true);
+        if (client) {
+          await pushToSupabase("pos_shifts", "update", { tickets_count: openShift.tickets_count, total_sales: openShift.total_sales }, openShift.id);
+        }
+      }
+    }
+
     return { ok: true, order, synced: syncErrors.length === 0, syncError: syncErrors.join(" | ") };
+  }
+
+  async function saveOrderFulfillment(orderId, updates) {
+    const db = getState();
+    const order = db.sales_orders.find((o) => o.id === orderId);
+    if (!order || order.order_channel !== "online") return null;
+    let ful = (db.order_fulfillments || []).find((f) => f.order_id === orderId);
+    const now = new Date().toISOString();
+    if (!ful) {
+      ful = {
+        id: uuid(),
+        organization_id: STPB.Config.ORG_ID,
+        order_id: orderId,
+        fulfillment_type: order.fulfillment_type === "pickup_later" ? "pickup_later" : "delivery",
+        driver_or_dock: order.fulfillment_type === "pickup_later" ? "Cold Dock Counter #2" : "Cold-Van #1",
+        dispatch_status: "Scheduled",
+        scheduled_at: order.pickup_schedule || order.delivery_address || "",
+        completed_at: null,
+        notes: "",
+        updated_at: now,
+      };
+      db.order_fulfillments.unshift(ful);
+    }
+    if (updates.driver_or_dock !== undefined) ful.driver_or_dock = updates.driver_or_dock.trim();
+    if (updates.dispatch_status !== undefined) {
+      ful.dispatch_status = updates.dispatch_status;
+      if (ful.dispatch_status === "Delivered" || ful.dispatch_status === "Picked Up") {
+        ful.completed_at = now;
+      }
+    }
+    if (updates.scheduled_at !== undefined) ful.scheduled_at = updates.scheduled_at;
+    if (updates.notes !== undefined) ful.notes = updates.notes;
+    ful.updated_at = now;
+    saveState(true);
+    await pushToSupabase("order_fulfillments", "upsert", ful, ful.id);
+    return ful;
   }
 
   async function updateSaleOrder(orderId, updates) {
@@ -1171,8 +1518,22 @@
     const idx = db.cold_storage_zones.findIndex((z) => z.id === record.id);
     if (idx >= 0) db.cold_storage_zones[idx] = record;
     else db.cold_storage_zones.push(record);
+    const logEntry = {
+      id: uuid(),
+      organization_id: STPB.Config.ORG_ID,
+      zone_id: record.id,
+      zone_name: record.zone_name,
+      recorded_temp_c: record.current_temp_c,
+      humidity_pct: record.humidity_pct,
+      status: record.status,
+      recorded_by: getSession()?.user?.full_name || "Teresita Mendoza",
+      notes: input.id ? "Zone calibrated/updated" : "Initial zone baseline",
+      recorded_at: record.updated_at,
+    };
+    db.cold_chain_logs.unshift(logEntry);
     saveState(true);
     await pushToSupabase("cold_storage_zones", "upsert", record, record.id);
+    await pushToSupabase("cold_chain_logs", "insert", logEntry, logEntry.id);
     return record;
   }
 
@@ -1185,8 +1546,65 @@
     const delta = Math.abs(z.current_temp_c - z.target_temp_c);
     z.status = delta > 2.5 ? "critical" : delta > 1.0 ? "warning" : "optimal";
     z.updated_at = new Date().toISOString();
+    const logEntry = {
+      id: uuid(),
+      organization_id: STPB.Config.ORG_ID,
+      zone_id: z.id,
+      zone_name: z.zone_name,
+      recorded_temp_c: z.current_temp_c,
+      humidity_pct: z.humidity_pct,
+      status: z.status,
+      recorded_by: getSession()?.user?.full_name || "Teresita Mendoza",
+      notes: `Target ${z.target_temp_c}°C · Logged temperature reading`,
+      recorded_at: z.updated_at,
+    };
+    db.cold_chain_logs.unshift(logEntry);
     saveState(true);
     await pushToSupabase("cold_storage_zones", "update", { current_temp_c: z.current_temp_c, humidity_pct: z.humidity_pct, status: z.status, updated_at: z.updated_at }, zoneId);
+    await pushToSupabase("cold_chain_logs", "insert", logEntry, logEntry.id);
+  }
+
+  // ---- Cashier POS Shift Register CRUD (v3) ----
+  function getActivePosShift() {
+    const db = getState();
+    return (db.pos_shifts || []).find((s) => s.status === "open") || null;
+  }
+
+  async function openPosShift({ opening_cash = 3000, notes = "" } = {}) {
+    const db = getState();
+    const existing = getActivePosShift();
+    if (existing) return existing;
+    const shift = {
+      id: uuid(),
+      organization_id: STPB.Config.ORG_ID,
+      shift_code: `SHF-${String(Date.now()).slice(-6)}`,
+      cashier_name: getSession()?.user?.full_name || "Cashier",
+      opening_cash: Number(opening_cash || 0),
+      closing_cash: null,
+      tickets_count: 0,
+      total_sales: 0,
+      status: "open",
+      opened_at: new Date().toISOString(),
+      closed_at: null,
+      notes: notes.trim(),
+    };
+    db.pos_shifts.unshift(shift);
+    saveState(true);
+    await pushToSupabase("pos_shifts", "upsert", shift, shift.id);
+    return shift;
+  }
+
+  async function closePosShift(shiftId, { closing_cash, notes } = {}) {
+    const db = getState();
+    const shift = (db.pos_shifts || []).find((s) => s.id === shiftId);
+    if (!shift) return null;
+    shift.status = "closed";
+    shift.closing_cash = Number(closing_cash ?? (Number(shift.opening_cash || 0) + Number(shift.total_sales || 0)));
+    shift.closed_at = new Date().toISOString();
+    if (notes !== undefined) shift.notes = notes.trim();
+    saveState(true);
+    await pushToSupabase("pos_shifts", "update", { status: shift.status, closing_cash: shift.closing_cash, closed_at: shift.closed_at, notes: shift.notes }, shift.id);
+    return shift;
   }
 
   async function deleteColdZone(zoneId) {
@@ -1325,14 +1743,24 @@
     deleteAnimalBatch,
     logProductionEvent,
     deleteProductionLog,
+    saveBreedingRecord,
+    deleteBreedingRecord,
+    saveAnimalHealthRecord,
+    deleteAnimalHealthRecord,
     saveSupplier,
     deleteSupplier,
+    getPurchaseOrderItems,
     savePurchaseOrder,
     receivePurchaseOrder,
     deletePurchaseOrder,
     createSaleOrder,
     updateSaleOrder,
     deleteSaleOrder,
+    saveOrderFulfillment,
+    getActivePosShift,
+    openPosShift,
+    closePosShift,
+    logInventoryMovement,
     saveCustomer,
     deleteCustomer,
     saveStaffMember,
