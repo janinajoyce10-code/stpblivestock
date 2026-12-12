@@ -224,10 +224,122 @@ CREATE TABLE IF NOT EXISTS public.cold_storage_zones (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 11. Breeding & Artificial Insemination / Hatching Records (v3)
+CREATE TABLE IF NOT EXISTS public.breeding_records (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  animal_batch_id UUID NOT NULL REFERENCES public.animal_batches(id) ON DELETE CASCADE,
+  breeding_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  method TEXT NOT NULL DEFAULT 'Natural Mating' CHECK (method IN ('Natural Mating', 'Artificial Insemination', 'Hatchery Incubation', 'Embryo Transfer')),
+  sire_info TEXT DEFAULT '',
+  dam_count INTEGER NOT NULL DEFAULT 1,
+  expected_birth_date DATE,
+  actual_offspring_count INTEGER DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'confirmed_pregnant', 'completed', 'failed')),
+  notes TEXT DEFAULT '',
+  recorded_by TEXT DEFAULT 'Janna P. Pa-iman',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 12. Animal Health, Vaccination & Biosecurity Records (v3)
+CREATE TABLE IF NOT EXISTS public.animal_health_records (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  animal_batch_id UUID NOT NULL REFERENCES public.animal_batches(id) ON DELETE CASCADE,
+  record_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  record_type TEXT NOT NULL DEFAULT 'Vaccination' CHECK (record_type IN ('Vaccination', 'Deworming', 'Treatment', 'Biosecurity Check', 'Mortality Audit')),
+  treatment_name TEXT NOT NULL,
+  dosage TEXT DEFAULT '',
+  withdrawal_days INTEGER NOT NULL DEFAULT 0,
+  next_due_date DATE,
+  administered_by TEXT DEFAULT 'Dr. Elena Santos, DVM',
+  notes TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 13. Purchase Order Line Items (Multi-item Supplier POs) (v3)
+CREATE TABLE IF NOT EXISTS public.purchase_order_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  purchase_order_id UUID NOT NULL REFERENCES public.purchase_orders(id) ON DELETE CASCADE,
+  product_id UUID REFERENCES public.products(id) ON DELETE SET NULL,
+  item_name TEXT NOT NULL,
+  quantity NUMERIC(12, 2) NOT NULL CHECK (quantity > 0),
+  unit TEXT NOT NULL DEFAULT 'kg',
+  unit_cost NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  line_total NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 14. Inventory Movements & Spoilage Audit Ledger (v3)
+CREATE TABLE IF NOT EXISTS public.inventory_movements (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  product_id UUID REFERENCES public.products(id) ON DELETE SET NULL,
+  batch_id UUID REFERENCES public.product_batches(id) ON DELETE SET NULL,
+  movement_type TEXT NOT NULL CHECK (movement_type IN ('production_in', 'po_receive', 'sale_out', 'online_out', 'spoilage_dispose', 'adjustment')),
+  qty_change NUMERIC(12, 2) NOT NULL,
+  reference_code TEXT DEFAULT '',
+  reason TEXT DEFAULT '',
+  performed_by TEXT DEFAULT 'Janna P. Pa-iman',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 15. Cold-Chain Temperature & Humidity History Logs (v3)
+CREATE TABLE IF NOT EXISTS public.cold_chain_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  zone_id UUID NOT NULL REFERENCES public.cold_storage_zones(id) ON DELETE CASCADE,
+  zone_name TEXT NOT NULL,
+  recorded_temp_c NUMERIC(5, 2) NOT NULL,
+  humidity_pct NUMERIC(5, 2) NOT NULL DEFAULT 80,
+  status TEXT NOT NULL DEFAULT 'optimal' CHECK (status IN ('optimal', 'warning', 'critical')),
+  recorded_by TEXT DEFAULT 'Teresita Mendoza',
+  notes TEXT DEFAULT '',
+  recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 16. Cashier OTC POS Shifts (v3)
+CREATE TABLE IF NOT EXISTS public.pos_shifts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  shift_code TEXT NOT NULL,
+  cashier_name TEXT NOT NULL,
+  opening_cash NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  closing_cash NUMERIC(12, 2),
+  tickets_count INTEGER NOT NULL DEFAULT 0,
+  total_sales NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+  opened_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  closed_at TIMESTAMPTZ,
+  notes TEXT DEFAULT ''
+);
+
+-- 17. Online Delivery Dispatch & Cold-Dock Pickup Handoff (v3)
+CREATE TABLE IF NOT EXISTS public.order_fulfillments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  order_id UUID NOT NULL UNIQUE REFERENCES public.sales_orders(id) ON DELETE CASCADE,
+  fulfillment_type TEXT NOT NULL CHECK (fulfillment_type IN ('delivery', 'pickup_later')),
+  driver_or_dock TEXT DEFAULT 'Cold-Van #1',
+  dispatch_status TEXT NOT NULL DEFAULT 'Scheduled' CHECK (dispatch_status IN ('Scheduled', 'Packing', 'Dispatched', 'Ready at Dock', 'Delivered', 'Picked Up', 'Cancelled')),
+  scheduled_at TEXT DEFAULT '',
+  completed_at TIMESTAMPTZ,
+  notes TEXT DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_products_org_archived ON public.products(organization_id, is_archived, category);
 CREATE INDEX IF NOT EXISTS idx_batches_org_expiry ON public.product_batches(organization_id, expiration_date, status);
 CREATE INDEX IF NOT EXISTS idx_sales_channel ON public.sales_orders(organization_id, order_channel, fulfillment_type, sold_at DESC);
 CREATE INDEX IF NOT EXISTS idx_po_org_status ON public.purchase_orders(organization_id, status);
+CREATE INDEX IF NOT EXISTS idx_breeding_batch ON public.breeding_records(organization_id, animal_batch_id, breeding_date DESC);
+CREATE INDEX IF NOT EXISTS idx_health_batch ON public.animal_health_records(organization_id, animal_batch_id, record_date DESC);
+CREATE INDEX IF NOT EXISTS idx_po_items_po ON public.purchase_order_items(purchase_order_id);
+CREATE INDEX IF NOT EXISTS idx_inv_movements_org ON public.inventory_movements(organization_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_cold_logs_zone ON public.cold_chain_logs(organization_id, zone_id, recorded_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pos_shifts_org ON public.pos_shifts(organization_id, opened_at DESC);
+CREATE INDEX IF NOT EXISTS idx_fulfillments_order ON public.order_fulfillments(organization_id, order_id);
 
 CREATE OR REPLACE FUNCTION public.set_updated_at()
 RETURNS TRIGGER AS $$
@@ -316,6 +428,13 @@ ALTER TABLE public.customers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sales_orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sales_order_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cold_storage_zones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.breeding_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.animal_health_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.purchase_order_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.inventory_movements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cold_chain_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.pos_shifts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.order_fulfillments ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "org_member_read_org" ON public.organizations;
 CREATE POLICY "org_member_read_org" ON public.organizations FOR SELECT USING (id = public.current_user_org_id() OR auth.role() = 'authenticated');
@@ -378,6 +497,32 @@ CREATE POLICY "customer_insert_online_order_items" ON public.sales_order_items F
 DROP POLICY IF EXISTS "customer_read_online_order_items" ON public.sales_order_items;
 CREATE POLICY "customer_read_online_order_items" ON public.sales_order_items FOR SELECT USING (
   auth.role() = 'authenticated'
+);
+DROP POLICY IF EXISTS "org_member_breeding_records" ON public.breeding_records;
+CREATE POLICY "org_member_breeding_records" ON public.breeding_records FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "org_member_animal_health_records" ON public.animal_health_records;
+CREATE POLICY "org_member_animal_health_records" ON public.animal_health_records FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "org_member_po_items" ON public.purchase_order_items;
+CREATE POLICY "org_member_po_items" ON public.purchase_order_items FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "org_member_inv_movements" ON public.inventory_movements;
+CREATE POLICY "org_member_inv_movements" ON public.inventory_movements FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "customer_log_online_inv_movement" ON public.inventory_movements;
+CREATE POLICY "customer_log_online_inv_movement" ON public.inventory_movements FOR INSERT WITH CHECK (
+  auth.role() = 'authenticated' AND movement_type = 'online_out'
+);
+DROP POLICY IF EXISTS "org_member_cold_chain_logs" ON public.cold_chain_logs;
+CREATE POLICY "org_member_cold_chain_logs" ON public.cold_chain_logs FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "org_member_pos_shifts" ON public.pos_shifts;
+CREATE POLICY "org_member_pos_shifts" ON public.pos_shifts FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "org_member_order_fulfillments" ON public.order_fulfillments;
+CREATE POLICY "org_member_order_fulfillments" ON public.order_fulfillments FOR ALL USING (organization_id = public.current_user_org_id());
+DROP POLICY IF EXISTS "customer_create_online_fulfillment" ON public.order_fulfillments;
+CREATE POLICY "customer_create_online_fulfillment" ON public.order_fulfillments FOR INSERT WITH CHECK (
+  auth.role() = 'authenticated'
+);
+DROP POLICY IF EXISTS "customer_read_online_fulfillment" ON public.order_fulfillments;
+CREATE POLICY "customer_read_online_fulfillment" ON public.order_fulfillments FOR SELECT USING (
+  organization_id = public.current_user_org_id() OR auth.role() = 'authenticated'
 );
 
 INSERT INTO storage.buckets (id, name, public)
