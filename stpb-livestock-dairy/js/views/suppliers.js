@@ -75,9 +75,21 @@
     };
 
     const activeProducts = db.products.filter((p) => !p.is_archived);
+    const existingLines = existing ? STPB.Repo.getPurchaseOrderItems(po.id) : [];
+    const lines = existingLines.length
+      ? existingLines.map((l) => ({ ...l }))
+      : [
+          {
+            product_id: po.product_id || "",
+            item_name: po.item_name || "",
+            quantity: po.quantity || 25,
+            unit: po.unit || "kg",
+            unit_cost: po.unit_cost || 250,
+          },
+        ];
 
     openModal({
-      title: existing ? `Edit Purchase Order — ${po.po_number}` : "Order from Supplier (Purchase Order)",
+      title: existing ? `Edit Purchase Order — ${po.po_number}` : "Order from Supplier (Multi-Item Purchase Order)",
       wide: true,
       bodyHtml: `
         <form id="po-form">
@@ -95,46 +107,112 @@
             </div>
           </div>
 
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 10px;">
+            <label class="form-label" style="margin:0;">Order Line Items (Saved to <code>purchase_order_items</code>)</label>
+            <button type="button" class="btn btn-secondary btn-sm" id="po-add-line-btn">+ Add Item Row</button>
+          </div>
+          <div id="po-lines-container" style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;"></div>
+
           <div class="form-grid-2">
-            <div class="form-group">
-              <label class="form-label">Restock Linked Catalog Product (optional)</label>
-              <select class="form-control" name="product_id" id="po-prod-select">
-                <option value="">-- Custom Supply / Feed / Equipment --</option>
-                ${activeProducts.map((p) => `<option value="${p.id}" data-name="${escapeHtml(p.name)}" data-unit="${escapeHtml(p.unit)}" data-cost="${p.cost_price}" ${po.product_id === p.id ? "selected" : ""}>${escapeHtml(p.name)} (${escapeHtml(p.sku)})</option>`).join("")}
-              </select>
-            </div>
-            <div class="form-group"><label class="form-label">Item Description *</label><input class="form-control" name="item_name" id="po-item-name" value="${escapeHtml(po.item_name)}" placeholder="e.g., Broiler Finisher Pellets or Beef Cuts" required /></div>
+            <div class="form-group" style="margin-bottom:0;"><label class="form-label">Expected Delivery</label><input class="form-control" type="date" name="expected_date" value="${po.expected_date}" /></div>
+            <div class="form-group" style="margin-bottom:0;"><label class="form-label">Delivery / Cold-Chain Notes</label><input class="form-control" name="notes" value="${escapeHtml(po.notes)}" /></div>
           </div>
-
-          <div class="form-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;">
-            <div class="form-group"><label class="form-label">Quantity *</label><input class="form-control mono" type="number" min="1" step="0.5" name="quantity" value="${po.quantity}" required /></div>
-            <div class="form-group"><label class="form-label">Unit</label><input class="form-control" name="unit" id="po-unit" value="${escapeHtml(po.unit)}" required /></div>
-            <div class="form-group"><label class="form-label">Unit Cost (₱)</label><input class="form-control mono" type="number" min="0" step="0.01" name="unit_cost" id="po-cost" value="${po.unit_cost}" required /></div>
-            <div class="form-group"><label class="form-label">Expected Delivery</label><input class="form-control" type="date" name="expected_date" value="${po.expected_date}" /></div>
-          </div>
-
-          <div class="form-group" style="margin-bottom:0;"><label class="form-label">Delivery / Cold-Chain Notes</label><input class="form-control" name="notes" value="${escapeHtml(po.notes)}" /></div>
         </form>
       `,
-      footerHtml: `<button type="button" class="btn btn-secondary" onclick="STPB.UI.closeModal()">Cancel</button><button type="submit" form="po-form" class="btn btn-primary">${existing ? "Update PO" : "Submit Supplier Order"}</button>`,
+      footerHtml: `<div style="margin-right:auto;font-weight:700;" class="mono" id="po-total-preview">Total: ₱0.00</div><button type="button" class="btn btn-secondary" onclick="STPB.UI.closeModal()">Cancel</button><button type="submit" form="po-form" class="btn btn-primary">${existing ? "Update PO" : "Submit Supplier Order"}</button>`,
       onMount(modal) {
-        const sel = modal.querySelector("#po-prod-select");
-        sel.addEventListener("change", () => {
-          const opt = sel.selectedOptions[0];
-          if (opt && opt.value) {
-            modal.querySelector("#po-item-name").value = opt.getAttribute("data-name");
-            modal.querySelector("#po-unit").value = opt.getAttribute("data-unit");
-            modal.querySelector("#po-cost").value = opt.getAttribute("data-cost");
-          }
+        const linesWrap = modal.querySelector("#po-lines-container");
+        const totalEl = modal.querySelector("#po-total-preview");
+
+        function updatePoTotal() {
+          const sum = lines.reduce((acc, l) => acc + Number(l.quantity || 0) * Number(l.unit_cost || 0), 0);
+          totalEl.textContent = `Total (${lines.length} item${lines.length > 1 ? "s" : ""}): ${formatMoney(sum)}`;
+        }
+
+        function renderLineRows() {
+          linesWrap.innerHTML = lines
+            .map(
+              (l, idx) => `
+              <div class="po-line-row" data-idx="${idx}" style="display:grid;grid-template-columns:1.4fr 1.5fr 0.7fr 0.6fr 0.8fr auto;gap:8px;align-items:end;background:#f8fafc;padding:10px;border-radius:8px;border:1px solid var(--border);">
+                <div>
+                  <label class="form-label" style="font-size:11px;">Catalog Product</label>
+                  <select class="form-control po-line-prod" data-idx="${idx}">
+                    <option value="">-- Supply / Feed --</option>
+                    ${activeProducts.map((p) => `<option value="${p.id}" data-name="${escapeHtml(p.name)}" data-unit="${escapeHtml(p.unit)}" data-cost="${p.cost_price}" ${l.product_id === p.id ? "selected" : ""}>${escapeHtml(p.name)}</option>`).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label class="form-label" style="font-size:11px;">Item Description *</label>
+                  <input class="form-control po-line-name" data-idx="${idx}" value="${escapeHtml(l.item_name)}" placeholder="Item name" required />
+                </div>
+                <div>
+                  <label class="form-label" style="font-size:11px;">Qty *</label>
+                  <input class="form-control mono po-line-qty" data-idx="${idx}" type="number" min="0.5" step="0.5" value="${l.quantity}" required />
+                </div>
+                <div>
+                  <label class="form-label" style="font-size:11px;">Unit</label>
+                  <input class="form-control po-line-unit" data-idx="${idx}" value="${escapeHtml(l.unit)}" required />
+                </div>
+                <div>
+                  <label class="form-label" style="font-size:11px;">Unit Cost (₱)</label>
+                  <input class="form-control mono po-line-cost" data-idx="${idx}" type="number" min="0" step="0.01" value="${l.unit_cost}" required />
+                </div>
+                <button type="button" class="btn btn-danger btn-sm po-del-line" data-idx="${idx}" ${lines.length === 1 ? "disabled" : ""}>&times;</button>
+              </div>
+            `
+            )
+            .join("");
+
+          linesWrap.querySelectorAll(".po-line-prod").forEach((sel) => {
+            sel.addEventListener("change", () => {
+              const idx = Number(sel.getAttribute("data-idx"));
+              const opt = sel.selectedOptions[0];
+              lines[idx].product_id = sel.value;
+              if (opt && opt.value) {
+                lines[idx].item_name = opt.getAttribute("data-name");
+                lines[idx].unit = opt.getAttribute("data-unit");
+                lines[idx].unit_cost = Number(opt.getAttribute("data-cost") || 0);
+                renderLineRows();
+              }
+            });
+          });
+          linesWrap.querySelectorAll(".po-line-name").forEach((inp) => {
+            inp.addEventListener("input", () => { lines[Number(inp.getAttribute("data-idx"))].item_name = inp.value; });
+          });
+          linesWrap.querySelectorAll(".po-line-qty").forEach((inp) => {
+            inp.addEventListener("input", () => { lines[Number(inp.getAttribute("data-idx"))].quantity = Number(inp.value || 0); updatePoTotal(); });
+          });
+          linesWrap.querySelectorAll(".po-line-unit").forEach((inp) => {
+            inp.addEventListener("input", () => { lines[Number(inp.getAttribute("data-idx"))].unit = inp.value; });
+          });
+          linesWrap.querySelectorAll(".po-line-cost").forEach((inp) => {
+            inp.addEventListener("input", () => { lines[Number(inp.getAttribute("data-idx"))].unit_cost = Number(inp.value || 0); updatePoTotal(); });
+          });
+          linesWrap.querySelectorAll(".po-del-line").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              if (lines.length <= 1) return;
+              lines.splice(Number(btn.getAttribute("data-idx")), 1);
+              renderLineRows();
+            });
+          });
+          updatePoTotal();
+        }
+
+        modal.querySelector("#po-add-line-btn").addEventListener("click", () => {
+          lines.push({ product_id: "", item_name: "", quantity: 10, unit: "kg", unit_cost: 200 });
+          renderLineRows();
         });
+
+        renderLineRows();
+
         modal.querySelector("#po-form").addEventListener("submit", async (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
-          const payload = { id: existing ? po.id : undefined };
+          const payload = { id: existing ? po.id : undefined, items: lines };
           fd.forEach((v, k) => (payload[k] = v));
           await STPB.Repo.savePurchaseOrder(payload);
           closeModal();
-          toast(existing ? `Updated ${payload.po_number}` : `Placed supplier order ${payload.po_number}.`, "success");
+          toast(existing ? `Updated ${payload.po_number}` : `Placed supplier order ${payload.po_number} (${lines.length} line item${lines.length > 1 ? "s" : ""}).`, "success");
           if (onSaved) onSaved();
         });
       },
@@ -176,11 +254,18 @@
                 ${db.purchase_orders
                   .map((po) => {
                     const bClass = po.status === "Received" ? "badge-green" : po.status === "Cancelled" ? "badge-red" : "badge-blue";
+                    const poLines = STPB.Repo.getPurchaseOrderItems(po.id);
+                    const itemsText = poLines.length > 1
+                      ? `${poLines.map((l) => `${l.quantity} ${l.unit} ${l.item_name}`).join(" · ")}`
+                      : po.item_name;
                     return `
                       <tr>
                         <td class="mono"><strong>${escapeHtml(po.po_number)}</strong></td>
                         <td><strong>${escapeHtml(po.supplier_name)}</strong></td>
-                        <td>${escapeHtml(po.item_name)}</td>
+                        <td>
+                          <div>${escapeHtml(itemsText)}</div>
+                          ${poLines.length > 1 ? `<span class="badge badge-purple" style="margin-top:4px;">${poLines.length} line items</span>` : ""}
+                        </td>
                         <td class="mono">${po.quantity} ${escapeHtml(po.unit)} · <strong>${formatMoney(po.total_cost)}</strong></td>
                         <td>${formatDate(po.expected_date)}</td>
                         <td><span class="badge ${bClass}">${escapeHtml(po.status)}</span></td>
