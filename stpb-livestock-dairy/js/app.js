@@ -28,6 +28,77 @@
     return NAV_ITEMS.filter((it) => !it.roles || it.roles.includes(role));
   }
 
+  const NAV_STORAGE_PREFIX = "stpb_last_route_v1:";
+  let activeNavigationIdentity = null;
+
+  function navigationIdentity(session) {
+    const user = session && session.user;
+    if (!user) return null;
+    const account = user.customer_id || user.id || user.email || user.full_name || "account";
+    return [user.role || "unknown", account].join(":").toLowerCase();
+  }
+
+  function navigationStorageKey(session) {
+    const identity = navigationIdentity(session);
+    return identity ? NAV_STORAGE_PREFIX + encodeURIComponent(identity) : null;
+  }
+
+  function saveNavigation(session) {
+    const key = navigationStorageKey(session);
+    if (!key) return;
+    try {
+      localStorage.setItem(key, JSON.stringify({
+        route: currentRoute,
+        params: routeParams || {},
+        updatedAt: new Date().toISOString()
+      }));
+    } catch (error) {
+      console.warn("Unable to save the last visited module.", error);
+    }
+  }
+
+  function restoreNavigation(session) {
+    const identity = navigationIdentity(session);
+    if (!identity) {
+      activeNavigationIdentity = null;
+      return;
+    }
+    if (identity === activeNavigationIdentity) return;
+    activeNavigationIdentity = identity;
+
+    let saved = null;
+    const key = navigationStorageKey(session);
+    try {
+      saved = JSON.parse(localStorage.getItem(key) || "null");
+    } catch {
+      saved = null;
+    }
+
+    const user = session.user || {};
+    if (user.role === "Customer") {
+      const allowedViews = ["shop", "basket", "checkout", "orders"];
+      currentRoute = saved?.route === "storefront" ? "storefront" : "storefront";
+      const view = saved?.params?.storeView;
+      routeParams = { storeView: allowedViews.includes(view) ? view : "shop" };
+      return;
+    }
+
+    const allowedRoutes = getAllowedNav(user.role).map((item) => item.id);
+    currentRoute = allowedRoutes.includes(saved?.route)
+      ? saved.route
+      : user.role === "Cashier" && allowedRoutes.includes("pos")
+        ? "pos"
+        : allowedRoutes.includes("dashboard") ? "dashboard" : (allowedRoutes[0] || "dashboard");
+    routeParams = {};
+  }
+
+  function navigateTo(route, params = {}) {
+    currentRoute = route;
+    routeParams = params || {};
+    saveNavigation(STPB.Repo.getSession());
+    renderShell();
+  }
+
 
   function showLegal(kind) {
     const data = {
@@ -59,11 +130,7 @@
     const ctx = {
       session,
       params: routeParams,
-      navigate: (route, params = {}) => {
-        currentRoute = route;
-        routeParams = params;
-        renderShell();
-      },
+      navigate: (route, params = {}) => navigateTo(route, params),
       refreshShell: renderShell,
     };
 
@@ -143,9 +210,7 @@
     mountUxPreferences();
     root.querySelectorAll("[data-store-view]").forEach((button) => {
       button.addEventListener("click", () => {
-        currentRoute = "storefront";
-        routeParams = { storeView: button.getAttribute("data-store-view") };
-        renderShell();
+        navigateTo("storefront", { storeView: button.getAttribute("data-store-view") });
       });
     });
     const accountMenu = root.querySelector("#customer-account-menu");
@@ -193,11 +258,12 @@
       });
     });
     root.querySelector("#customer-orders-btn").addEventListener("click", () => {
-      currentRoute = "storefront"; routeParams = { storeView: "orders" }; renderShell();
+      navigateTo("storefront", { storeView: "orders" });
     });
     root.querySelector("#customer-signout-btn").addEventListener("click", async () => {
       await STPB.Repo.signOut();
-      currentRoute = "storefront";
+      activeNavigationIdentity = null;
+      currentRoute = "dashboard";
       routeParams = {};
       toast("Signed out.", "info");
       renderShell();
@@ -210,15 +276,17 @@
     const session = STPB.Repo.getSession();
 
     if (!session) {
+      activeNavigationIdentity = null;
       STPB.Views.renderLogin(root, () => {
         const nextSess = STPB.Repo.getSession();
-        const role = nextSess?.user?.role || "Organization Admin";
-        currentRoute = role === "Customer" ? "storefront" : role === "Cashier" ? "pos" : "dashboard";
+        activeNavigationIdentity = null;
+        restoreNavigation(nextSess);
         renderShell();
       });
       return;
     }
 
+    restoreNavigation(session);
     const db = STPB.Repo.getState();
     const alerts = STPB.Repo.getAlerts();
     const urgentCount = alerts.filter((a) => a.severity === "urgent").length;
@@ -232,8 +300,11 @@
     const allowedNav = getAllowedNav(user.role);
 
     if (!allowedNav.some((n) => n.id === currentRoute)) {
-      currentRoute = allowedNav[0]?.id || "dashboard";
+      currentRoute = user.role === "Cashier" && allowedNav.some((n) => n.id === "pos")
+        ? "pos" : (allowedNav[0]?.id || "dashboard");
+      routeParams = {};
     }
+    saveNavigation(session);
 
     let lastSection = "";
     const navHtml = allowedNav
@@ -372,9 +443,7 @@
 
     root.querySelectorAll(".nav-item[data-route]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        currentRoute = btn.getAttribute("data-route");
-        routeParams = {};
-        renderShell();
+        navigateTo(btn.getAttribute("data-route"));
       });
     });
 
@@ -402,16 +471,14 @@
 
     root.querySelectorAll(".notif-jump").forEach((b) => {
       b.addEventListener("click", () => {
-        currentRoute = b.getAttribute("data-jump");
-        renderShell();
+        navigateTo(b.getAttribute("data-jump"));
       });
     });
 
     const settingsBtn = root.querySelector("#menu-settings-btn");
     if (settingsBtn) {
       settingsBtn.addEventListener("click", () => {
-        currentRoute = "settings";
-        renderShell();
+        navigateTo("settings");
       });
     }
 
@@ -465,8 +532,7 @@
           .join("");
         searchDrop.querySelectorAll(".search-result-item").forEach((el) => {
           el.addEventListener("click", () => {
-            currentRoute = el.getAttribute("data-sroute");
-            renderShell();
+            navigateTo(el.getAttribute("data-sroute"));
           });
         });
       }
