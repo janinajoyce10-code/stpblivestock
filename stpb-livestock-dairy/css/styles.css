@@ -1675,3 +1675,28 @@ a {
   .mobile-menu-btn { display: inline-flex; }
   .studio-layout, .form-grid-2, .form-grid-3 { grid-template-columns: 1fr; }
 }
+
+
+/* PHASE 2: APPLICATION SHELL */
+.workspace-identity{display:flex;align-items:center;gap:9px;padding:10px 11px;margin:0 2px 14px;border:1px solid rgba(255,255,255,.1);border-radius:8px;color:#e5eee7;font-size:12px;font-weight:600}
+.workspace-indicator{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#91b99a}
+.sidebar-version{justify-content:flex-start;font-family:var(--font-sans);letter-spacing:0}
+.topbar{min-height:66px;padding-inline:30px}
+.search-box input{background:var(--bg-page)}
+.mode-pill{border-radius:7px;padding:6px 9px;font-size:11px}
+.page-content{padding:28px 30px 40px}
+.login-layout{min-height:100vh;grid-template-columns:minmax(0,1.05fr) minmax(420px,.95fr);background:var(--bg-page)}
+.login-hero{background:var(--brand-forest);padding:38px clamp(30px,5vw,76px)}
+.login-hero-body{max-width:440px;margin:auto 0}
+.login-hero-body h1{max-width:420px;font-size:clamp(34px,4vw,48px);line-height:1.08}
+.login-hero-body p{max-width:390px;color:#d0dfd2;font-size:15px}
+.hero-checks{gap:15px}
+.hero-checks li{color:#edf4ed;font-size:13.5px}
+.hero-check-icon{background:rgba(210,161,59,.16);color:#f0c86e}
+.login-hero-footer{color:#c0d2c3}
+.login-panel{padding:36px clamp(22px,4vw,64px)}
+.login-card{max-width:440px;border-radius:12px;box-shadow:0 12px 34px rgba(16,53,34,.07)}
+.login-card-brand img{border:0;background:transparent;box-shadow:none}
+.auth-mode{margin-top:8px;color:var(--text-muted);font-size:11.5px}
+@media(max-width:880px){.login-layout{grid-template-columns:1fr}.login-hero{display:none}.topbar{padding-inline:16px}.page-content{padding:22px 18px 32px}}
+@media(max-width:560px){.topbar{gap:8px}.topbar-right{gap:7px}.mode-pill{padding:6px 7px;font-size:10px}.profile-info{display:none}.page-content{padding:18px 14px 28px}.login-panel{padding:24px 16px}.login-card{padding:28px 22px}}
