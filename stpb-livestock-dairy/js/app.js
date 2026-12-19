@@ -158,19 +158,6 @@
           </div>
 
           <div class="sidebar-bottom">
-            ${
-              user.role === "Organization Admin"
-                ? `
-              <div class="help-box" id="sidebar-help-btn">
-                <span>${Icons.database}</span>
-                <div>
-                  <div class="title">Supabase SQL Ready</div>
-                  <div class="sub">${isLive ? "Live DB Connected" : "Local Storage Active"}</div>
-                </div>
-              </div>
-            `
-                : ""
-            }
             <div class="sidebar-version">
               <span>S.T.P.B Livestock &amp; Dairy</span>
             </div>
@@ -267,14 +254,6 @@
         renderShell();
       });
     });
-
-    const helpBtn = root.querySelector("#sidebar-help-btn");
-    if (helpBtn) {
-      helpBtn.addEventListener("click", () => {
-        currentRoute = "settings";
-        renderShell();
-      });
-    }
 
     root.querySelector("#mobile-menu-btn").addEventListener("click", () => {
       root.querySelector("#app-sidebar").classList.toggle("open");
