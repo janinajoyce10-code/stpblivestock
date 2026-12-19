@@ -226,9 +226,7 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <div class="page-eyebrow">Procurement &amp; Restock</div>
           <h1 class="page-title">Suppliers &amp; Purchase Orders</h1>
-          <p class="page-subtitle">Order meat/dairy restocks, animal feeds, packaging &amp; veterinary supplies from external partners.</p>
         </div>
         <div class="header-actions">
           <button class="btn btn-secondary" id="btn-add-supplier">+ Add Supplier</button>
