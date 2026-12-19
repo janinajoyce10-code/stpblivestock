@@ -11,6 +11,7 @@
   let fulfillmentMode = "delivery";
   let searchTerm = "";
   let activeCustomerKey = null;
+  let selectedProductId = null;
 
   function renderStorefront(container, ctx) {
     const db = STPB.Repo.getState();
@@ -147,9 +148,10 @@
             const stock = STPB.Repo.getProductStockSummary(product.id);
             const available = stock.sellableQty > 0;
             const price = stock.effectivePrice || product.unit_price;
-            return `<article class="store-product-card">
+            return `<article class="store-product-card" data-product-card="${product.id}">
+              <button type="button" class="store-product-open" data-product-details="${product.id}" aria-label="View details for ${escapeHtml(product.name)}">
               <div class="store-product-image"><img src="${escapeHtml(product.image_url || "")}" alt="${escapeHtml(product.name)}"/>${!available ? '<span class="store-stock-label unavailable">Out of stock</span>' : '<span class="store-stock-label">Available</span>'}</div>
-              <div class="store-product-info"><div class="store-product-meta"><span>${escapeHtml(product.category)}</span><span>${escapeHtml(stock.originLabel || "")}</span></div><h2>${escapeHtml(product.name)}</h2>${product.description ? `<p>${escapeHtml(product.description)}</p>` : ""}<div class="store-product-bottom"><div><strong>${formatMoney(price)}</strong><small> / ${escapeHtml(product.unit)}</small></div><button type="button" class="btn btn-primary btn-sm store-add-btn" data-pid="${product.id}" ${available ? "" : "disabled"}>Add to basket</button></div></div>
+              <div class="store-product-info"><div class="store-product-meta"><span>${escapeHtml(product.category)}</span><span>${escapeHtml(stock.originLabel || "")}</span></div><h2>${escapeHtml(product.name)}</h2>${product.description ? `<p>${escapeHtml(product.description)}</p>` : ""}</button><div class="store-product-info"><div class="store-product-meta"><span>${escapeHtml(product.category)}</span><span>${escapeHtml(stock.originLabel || "")}</span></div><h2>${escapeHtml(product.name)}</h2>${product.description ? `<p>${escapeHtml(product.description)}</p>` : ""}<div class="store-product-bottom"><div><strong>${formatMoney(price)}</strong><small> / ${escapeHtml(product.unit)}</small></div><button type="button" class="btn btn-secondary btn-sm store-add-btn" data-pid="${product.id}" ${available ? "" : "disabled"}>Add to basket</button><button type="button" class="btn btn-primary btn-sm store-buy-btn" data-buy-pid="${product.id}" ${available ? "" : "disabled"}>Buy now</button></div></div>
             </article>`;
           }).join("") : '<div class="store-empty-results"><h2>No products found</h2><p>Try another search or category.</p></div>'}
         </div>`;
@@ -169,6 +171,54 @@
     container.querySelectorAll("#store-cat-tabs [data-cat]").forEach((button) => button.addEventListener("click", () => { storeCat = button.dataset.cat; rerender("shop"); }));
     const search = container.querySelector("#store-search");
     if (search) search.addEventListener("input", () => { searchTerm = search.value; const cursor = search.selectionStart; rerender("shop"); const next = container.querySelector("#store-search"); next.focus(); next.setSelectionRange(cursor, cursor); });
+    const openProductDetails = (pid) => {
+      const product = db.products.find((item) => item.id === pid && !item.is_archived);
+      if (!product) return;
+      selectedProductId = pid;
+      const stock = STPB.Repo.getProductStockSummary(pid);
+      const price = stock.effectivePrice || Number(product.unit_price);
+      const available = stock.sellableQty > 0;
+      STPB.UI.openModal({
+        title: product.name,
+        wide: true,
+        bodyHtml: `<div class="store-product-detail">
+          <div class="store-product-detail-image"><img src="${escapeHtml(product.image_url || "")}" alt="${escapeHtml(product.name)}"></div>
+          <div class="store-product-detail-info">
+            <span class="store-detail-category">${escapeHtml(product.category || "Farm product")}</span>
+            <h2>${escapeHtml(product.name)}</h2>
+            <div class="store-detail-price">${formatMoney(price)} <small>/ ${escapeHtml(product.unit)}</small></div>
+            <p>${escapeHtml(product.description || "Fresh product from S.T.P.B Livestock & Dairy Farm.")}</p>
+            <div class="store-detail-facts"><span>Availability</span><strong class="${available ? "text-success" : "text-danger"}">${available ? "In stock" : "Out of stock"}</strong><span>Available quantity</span><strong>${stock.sellableQty} ${escapeHtml(product.unit)}</strong><span>Source</span><strong>${escapeHtml(stock.originLabel || "Farm inventory")}</strong>${stock.nextExpiry ? `<span>Next expiry</span><strong>${formatDate(stock.nextExpiry)}</strong>` : ""}</div>
+            <label class="form-label" for="store-detail-qty">Quantity (${escapeHtml(product.unit)})</label>
+            <input class="form-control" id="store-detail-qty" type="number" min="1" max="${Math.max(1,Math.floor(stock.sellableQty))}" step="1" value="1" ${available ? "" : "disabled"}>
+            <div class="store-detail-actions"><button type="button" class="btn btn-secondary" id="store-detail-add" ${available ? "" : "disabled"}>Add to basket</button><button type="button" class="btn btn-primary" id="store-detail-buy" ${available ? "" : "disabled"}>Buy now</button></div>
+          </div></div>`,
+        onMount: (modal) => {
+          const qtyInput = modal.querySelector("#store-detail-qty");
+          const quantity = () => Math.max(1, Math.min(Math.floor(stock.sellableQty), Math.floor(Number(qtyInput.value) || 1)));
+          modal.querySelector("#store-detail-add")?.addEventListener("click", () => {
+            const qty = quantity();
+            const existing = storeCart.find((item) => item.product_id === pid);
+            if (existing) existing.qty = Math.min(stock.sellableQty, existing.qty + qty);
+            else storeCart.push({ product_id: pid, qty });
+            STPB.UI.closeModal(); toast("Added to basket.", "success"); rerender("shop");
+          });
+          modal.querySelector("#store-detail-buy")?.addEventListener("click", () => {
+            const qty = quantity();
+            storeCart = [{ product_id: pid, qty }];
+            STPB.UI.closeModal(); rerender("checkout");
+          });
+        }
+      });
+    };
+    container.querySelectorAll("[data-product-details]").forEach((button) => button.addEventListener("click", () => openProductDetails(button.dataset.productDetails)));
+    container.querySelectorAll(".store-buy-btn").forEach((button) => button.addEventListener("click", () => {
+      const pid = button.dataset.buyPid;
+      const stock = STPB.Repo.getProductStockSummary(pid);
+      if (stock.sellableQty < 1) return toast("This product is currently unavailable.", "error");
+      storeCart = [{ product_id: pid, qty: 1 }];
+      rerender("checkout");
+    }));
     container.querySelectorAll(".store-add-btn").forEach((button) => button.addEventListener("click", () => {
       const pid = button.dataset.pid;
       const stock = STPB.Repo.getProductStockSummary(pid);
