@@ -86,6 +86,54 @@
     }
   }
 
+  function renderCustomerShell(root, user) {
+    root.innerHTML = `
+      <div class="customer-app">
+        <header class="customer-header">
+          <a class="customer-brand" href="#" aria-label="S.T.P.B home">
+            <span class="brand-mark">${Icons.logo}</span>
+            <span class="brand-title">S.T.P.B Livestock<br/>&amp; Dairy Farm</span>
+          </a>
+          <nav class="customer-nav" aria-label="Store navigation">
+            <button type="button" class="customer-nav-link" data-store-view="shop">Shop</button>
+            <button type="button" class="customer-nav-link" data-store-view="basket">Basket</button>
+            <button type="button" class="customer-nav-link" data-store-view="orders">My Orders</button>
+          </nav>
+          <div class="customer-account">
+            <span class="customer-account-name">${escapeHtml(user.full_name || "Customer")}</span>
+            <button class="customer-account-btn" id="customer-account-btn" aria-label="Account menu">${escapeHtml((user.full_name || "C").slice(0,1).toUpperCase())}</button>
+            <div class="dropdown-menu hidden" id="customer-account-menu">
+              <div class="customer-account-summary"><strong>${escapeHtml(user.full_name || "Customer")}</strong><span>${escapeHtml(user.email || "")}</span></div>
+              <button class="dropdown-item" id="customer-signout-btn">Sign out</button>
+            </div>
+          </div>
+        </header>
+        <main class="customer-content" id="customer-content"></main>
+        <footer class="customer-footer">S.T.P.B Livestock &amp; Dairy Farm</footer>
+      </div>`;
+    renderCurrentView(root.querySelector("#customer-content"));
+    root.querySelectorAll("[data-store-view]").forEach((button) => {
+      button.addEventListener("click", () => {
+        currentRoute = "storefront";
+        routeParams = { storeView: button.getAttribute("data-store-view") };
+        renderShell();
+      });
+    });
+    const accountMenu = root.querySelector("#customer-account-menu");
+    root.querySelector("#customer-account-btn").addEventListener("click", (event) => {
+      event.stopPropagation();
+      accountMenu.classList.toggle("hidden");
+    });
+    root.querySelector("#customer-signout-btn").addEventListener("click", async () => {
+      await STPB.Repo.signOut();
+      currentRoute = "storefront";
+      routeParams = {};
+      toast("Signed out.", "info");
+      renderShell();
+    });
+    document.onclick = () => accountMenu.classList.add("hidden");
+  }
+
   function renderShell() {
     const root = document.getElementById("app-root");
     const session = STPB.Repo.getSession();
@@ -106,6 +154,10 @@
     const expAlertCount = db.product_batches.filter((b) => b.status === "expired" || b.status === "expiring_soon").length;
     const isLive = STPB.Supabase.isLiveMode();
     const user = session.user || STPB.Config.ADMIN_PROFILE;
+    if (user.role === "Customer") {
+      renderCustomerShell(root, user);
+      return;
+    }
     const allowedNav = getAllowedNav(user.role);
 
     if (!allowedNav.some((n) => n.id === currentRoute)) {
