@@ -44,9 +44,8 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <div class="page-eyebrow">Customer Online Storefront</div>
           <h1 class="page-title">Order Fresh Farm Products Online</h1>
-          <p class="page-subtitle">Direct from S.T.P.B cold storage. Choose <strong>Online Delivery</strong> to your door or <strong>Pick Up Later</strong> at the farm store.</p>
+          <p class="page-note">Choose delivery or farm pickup when placing an order.</p>
         </div>
       </div>
 
