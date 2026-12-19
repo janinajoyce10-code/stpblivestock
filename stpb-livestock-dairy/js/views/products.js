@@ -587,7 +587,7 @@
                       <div class="product-body">
                         <div class="product-sku">${escapeHtml(p.sku)} · ${escapeHtml(p.storage_zone)}</div>
                         <h3 class="product-name">${escapeHtml(p.name)}</h3>
-                        <p class="product-desc">${escapeHtml(p.description || "No description provided.")}</p>
+                        ${p.description ? `<p class="product-desc">${escapeHtml(p.description)}</p>` : ""}
 
                         <div class="product-metrics">
                           <div>
