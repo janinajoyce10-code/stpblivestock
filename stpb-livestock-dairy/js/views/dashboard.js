@@ -63,9 +63,7 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <div class="page-eyebrow">${escapeHtml(db.organization.name)}</div>
           <h1 class="page-title">${getGreeting()}, ${escapeHtml(userFirst)}</h1>
-          <p class="page-subtitle">Unified overview of breeding, slaughter, dairy production, supplier restock, OTC POS &amp; online orders.</p>
         </div>
         <div class="header-actions">
           <button class="btn btn-primary" id="dash-open-pos-btn">${Icons.pos} Open POS Terminal</button>
