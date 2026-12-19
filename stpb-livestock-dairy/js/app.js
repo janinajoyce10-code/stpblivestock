@@ -28,6 +28,32 @@
     return NAV_ITEMS.filter((it) => !it.roles || it.roles.includes(role));
   }
 
+
+  function showLegal(kind) {
+    const data = {
+      cookies: ["Cookie Policy", [["Storage used","STPB uses browser local storage for local workspace data and authentication session. Live authentication may use storage required to maintain a signed-in session."],["Essential storage","Essential storage supports sign-in, session continuity, and core application functions. Disabling it may prevent parts of the system from working."],["Optional technologies","The current application entry point does not declare analytics or advertising cookies. This must be reviewed if additional tracking or embedded services are introduced."],["Preferences","You may change your choice using Cookie Preferences in the footer. Clearing browser storage may reset your saved choice."]]],
+      privacy: ["Privacy Policy", [["Information handled","Depending on your role, STPB may process account details, contact information, delivery addresses, orders, sales, staff records, and farm operations data."],["Purpose","Information supports account access, order processing, farm operations, recordkeeping, and authorized business workflows."],["Storage and providers","Local workspace data is stored in the browser. Live mode uses the configured Supabase services. Confirm hosting, retention, backups, and other processors before publication."],["Requests and contact","Insert the verified business privacy contact, registered address, and Data Protection Officer details if applicable before publication."],["Retention","The business must confirm its retention schedule and applicable data subject request procedures."]]],
+      terms: ["Terms & Conditions", [["Accounts","Users must provide accurate account information, protect credentials, and use only the access assigned to their role."],["Products and availability","Product descriptions, prices, quantities, and availability may change as inventory changes. Confirm details at order time."],["Orders and fulfillment","Orders are subject to confirmation. Delivery and farm pickup arrangements, schedules, and fees must be confirmed by the business."],["Payments and refunds","The business must publish its approved payment, cancellation, refund, and dispute procedures before these terms become effective."],["Acceptable use","Users must not attempt unauthorized access, disrupt system operations, or misuse business or customer information."],["Business details","Add registered business identity, address, approved policies, contact details, and effective date before publication."]]]
+    };
+    const item = data[kind] || data.terms;
+    const body = '<article class="legal-document"><p class="legal-draft">DRAFT — requires business and legal review</p><h1>'+item[0]+'</h1>'+item[1].map(function(section){return '<section><h2>'+section[0]+'</h2><p>'+section[1]+'</p></section>';}).join('')+'<p class="legal-note">Working draft only. Complete the business details and obtain appropriate review before publication.</p></article>';
+    STPB.UI.openModal({title:item[0],bodyHtml:body,wide:true});
+  }
+
+  function mountUxPreferences() {
+    if (!document.getElementById("stpb-cookie-banner") && !localStorage.getItem("stpb_cookie_choice_v1")) {
+      const banner=document.createElement("section");
+      banner.id="stpb-cookie-banner"; banner.className="cookie-banner"; banner.setAttribute("aria-label","Cookie preferences");
+      banner.innerHTML='<div class="cookie-copy"><strong>Your privacy matters</strong><p>STPB uses essential browser storage for sign-in and core features. This notice does not enable optional tracking.</p><div class="cookie-links"><button data-legal="cookies">Cookie Policy</button><button data-legal="privacy">Privacy Policy</button></div></div><div class="cookie-actions"><button class="btn btn-primary btn-sm" data-choice="accepted">Accept</button><button class="btn btn-secondary btn-sm" data-choice="essential">Essential only</button><button class="cookie-preferences-link" data-preferences>Preferences</button></div>';
+      document.body.appendChild(banner);
+      banner.querySelectorAll("[data-choice]").forEach(function(button){button.addEventListener("click",function(){localStorage.setItem("stpb_cookie_choice_v1",JSON.stringify({choice:button.dataset.choice,updatedAt:new Date().toISOString()}));banner.remove();});});
+      banner.querySelectorAll("[data-legal]").forEach(function(button){button.addEventListener("click",function(){showLegal(button.dataset.legal);});});
+      banner.querySelector("[data-preferences]").addEventListener("click",function(){showLegal("cookies");});
+    }
+    document.querySelectorAll("[data-legal]").forEach(function(button){if(button.dataset.legalBound)return;button.dataset.legalBound="1";button.addEventListener("click",function(){showLegal(button.dataset.legal);});});
+    document.querySelectorAll("[data-cookie-preferences]").forEach(function(button){if(button.dataset.preferenceBound)return;button.dataset.preferenceBound="1";button.addEventListener("click",function(){showLegal("cookies");});});
+  }
+
   function renderCurrentView(contentEl) {
     const session = STPB.Repo.getSession();
     const ctx = {
@@ -109,9 +135,10 @@
           </div>
         </header>
         <main class="customer-content" id="customer-content"></main>
-        <footer class="customer-footer">S.T.P.B Livestock &amp; Dairy Farm</footer>
+        <footer class="universal-footer"><div class="footer-brand"><strong>S.T.P.B Livestock &amp; Dairy Farm</strong><span>Farm operations and fresh products</span></div><div class="footer-links"><button data-store-view="shop">Shop</button><button data-store-view="orders">My Orders</button><button data-legal="cookies">Cookie Policy</button><button data-legal="privacy">Privacy Policy</button><button data-legal="terms">Terms &amp; Conditions</button><button data-cookie-preferences>Cookie Preferences</button></div><small>© 2026 S.T.P.B Livestock &amp; Dairy Farm</small></footer>
       </div>`;
     renderCurrentView(root.querySelector("#customer-content"));
+    mountUxPreferences();
     root.querySelectorAll("[data-store-view]").forEach((button) => {
       button.addEventListener("click", () => {
         currentRoute = "storefront";
@@ -405,6 +432,8 @@
     searchInput.addEventListener("click", (e) => e.stopPropagation());
     searchDrop.addEventListener("click", (e) => e.stopPropagation());
 
+    const footer=document.createElement("footer"); footer.className="universal-footer admin-universal-footer"; footer.innerHTML='<div class="footer-brand"><strong>S.T.P.B Livestock &amp; Dairy Farm</strong><span>Farm operations and fresh products</span></div><div class="footer-links"><button data-legal="cookies">Cookie Policy</button><button data-legal="privacy">Privacy Policy</button><button data-legal="terms">Terms &amp; Conditions</button><button data-cookie-preferences>Cookie Preferences</button></div><small>© 2026 S.T.P.B Livestock &amp; Dairy Farm</small>'; root.appendChild(footer); mountUxPreferences();
+
     document.onclick = () => {
       const pd = document.getElementById("profile-dropdown");
       const nd = document.getElementById("notif-dropdown");
@@ -428,6 +457,7 @@
   document.addEventListener("DOMContentLoaded", async () => {
     STPB.Repo.getState();
     renderShell();
+    mountUxPreferences();
     if (STPB.Repo.getSession() && STPB.Supabase.isLiveMode()) {
       const r = await STPB.Repo.syncFromSupabase();
       if (r.ok) renderShell();
