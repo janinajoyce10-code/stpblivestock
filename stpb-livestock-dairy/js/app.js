@@ -135,7 +135,7 @@
           </div>
         </header>
         <main class="customer-content" id="customer-content"></main>
-        <footer class="universal-footer"><div class="footer-brand"><strong>S.T.P.B Livestock &amp; Dairy Farm</strong><span>Farm operations and fresh products</span></div><div class="footer-links"><button data-store-view="shop">Shop</button><button data-store-view="orders">My Orders</button><button data-legal="cookies">Cookie Policy</button><button data-legal="privacy">Privacy Policy</button><button data-legal="terms">Terms &amp; Conditions</button><button data-cookie-preferences>Cookie Preferences</button></div><small>© 2026 S.T.P.B Livestock &amp; Dairy Farm</small></footer>
+        <footer class="universal-footer"><div class="footer-brand"><strong>S.T.P.B Livestock &amp; Dairy Farm</strong><span>Farm operations and fresh products</span></div><div class="footer-links"><button data-legal="cookies">Cookie Policy</button><button data-legal="privacy">Privacy Policy</button><button data-legal="terms">Terms &amp; Conditions</button><button data-cookie-preferences>Cookie Preferences</button></div><small>© 2026 S.T.P.B Livestock &amp; Dairy Farm</small></footer>
       </div>`;
     renderCurrentView(root.querySelector("#customer-content"));
     mountUxPreferences();
