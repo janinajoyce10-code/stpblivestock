@@ -1688,3 +1688,104 @@ a {
 
 /* PHASE 3: QUIETER PAGE HEADERS */
 .page-note{margin:8px 0 0;color:var(--text-secondary,var(--text-muted));font-size:12.5px;line-height:1.5;max-width:720px}
+
+
+/* PHASE 4: CONSISTENT TABLES, FORMS & MODALS */
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.data-table {
+  min-width: 640px;
+}
+
+.data-table th {
+  white-space: nowrap;
+}
+
+.form-group {
+  min-width: 0;
+}
+
+.form-control {
+  min-width: 0;
+  min-height: 40px;
+}
+
+.modal-dialog {
+  max-height: 92dvh;
+}
+
+.modal-body {
+  min-height: 0;
+}
+
+.modal-footer {
+  flex-wrap: wrap;
+}
+
+.tabs {
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  .page-header {
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .header-actions {
+    width: 100%;
+  }
+
+  .header-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .toolbar {
+    align-items: stretch;
+  }
+
+  .toolbar > .tabs {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+  }
+
+  .toolbar > .tabs .tab-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .modal-backdrop {
+    padding: 12px;
+    align-items: flex-end;
+  }
+
+  .modal-dialog,
+  .modal-dialog.wide {
+    max-height: calc(100dvh - 24px);
+    border-radius: 14px;
+  }
+
+  .modal-header {
+    padding: 15px 16px;
+  }
+
+  .modal-body {
+    padding: 16px;
+  }
+
+  .modal-footer {
+    padding: 12px 16px;
+    gap: 8px;
+  }
+
+  .modal-footer .btn {
+    flex: 1 1 auto;
+  }
+}
