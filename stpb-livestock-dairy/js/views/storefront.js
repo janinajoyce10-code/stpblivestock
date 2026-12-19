@@ -150,8 +150,18 @@
             const price = stock.effectivePrice || product.unit_price;
             return `<article class="store-product-card" data-product-card="${product.id}">
               <button type="button" class="store-product-open" data-product-details="${product.id}" aria-label="View details for ${escapeHtml(product.name)}">
-              <div class="store-product-image"><img src="${escapeHtml(product.image_url || "")}" alt="${escapeHtml(product.name)}"/>${!available ? '<span class="store-stock-label unavailable">Out of stock</span>' : '<span class="store-stock-label">Available</span>'}</div>
-              <div class="store-product-info"><div class="store-product-meta"><span>${escapeHtml(product.category)}</span><span>${escapeHtml(stock.originLabel || "")}</span></div><h2>${escapeHtml(product.name)}</h2>${product.description ? `<p>${escapeHtml(product.description)}</p>` : ""}</button><div class="store-product-info"><div class="store-product-meta"><span>${escapeHtml(product.category)}</span><span>${escapeHtml(stock.originLabel || "")}</span></div><h2>${escapeHtml(product.name)}</h2>${product.description ? `<p>${escapeHtml(product.description)}</p>` : ""}<div class="store-product-bottom"><div><strong>${formatMoney(price)}</strong><small> / ${escapeHtml(product.unit)}</small></div><button type="button" class="btn btn-secondary btn-sm store-add-btn" data-pid="${product.id}" ${available ? "" : "disabled"}>Add to basket</button><button type="button" class="btn btn-primary btn-sm store-buy-btn" data-buy-pid="${product.id}" ${available ? "" : "disabled"}>Buy now</button></div></div>
+                <div class="store-product-image"><img src="${escapeHtml(product.image_url || "")}" alt="${escapeHtml(product.name)}"/> ${!available ? '<span class="store-stock-label unavailable">Out of stock</span>' : '<span class="store-stock-label">Available</span>'}</div>
+              </button>
+              <div class="store-product-info">
+                <div class="store-product-meta"><span>${escapeHtml(product.category)}</span><span>${escapeHtml(stock.originLabel || "")}</span></div>
+                <h2>${escapeHtml(product.name)}</h2>
+                ${product.description ? `<p>${escapeHtml(product.description)}</p>` : ""}
+                <div class="store-product-bottom">
+                  <div><strong>${formatMoney(price)}</strong><small> / ${escapeHtml(product.unit)}</small></div>
+                  <button type="button" class="btn btn-secondary btn-sm store-add-btn" data-pid="${product.id}" ${available ? "" : "disabled"}>Add to basket</button>
+                  <button type="button" class="btn btn-primary btn-sm store-buy-btn" data-buy-pid="${product.id}" ${available ? "" : "disabled"}>Buy now</button>
+                </div>
+              </div>
             </article>`;
           }).join("") : '<div class="store-empty-results"><h2>No products found</h2><p>Try another search or category.</p></div>'}
         </div>`;
