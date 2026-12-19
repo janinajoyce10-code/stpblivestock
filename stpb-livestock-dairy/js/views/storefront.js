@@ -210,7 +210,7 @@
         <div class="card-header">
           <div>
             <h3 class="card-title">Recent Online Orders (Delivery &amp; Pick-Up Later)</h3>
-            <p class="card-subtitle">Synced live with Sales &amp; Orders fulfillment queue</p>
+            
           </div>
         </div>
         <div class="table-wrap">
