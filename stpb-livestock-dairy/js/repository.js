@@ -1456,6 +1456,31 @@
     return record;
   }
 
+  async function updateCurrentCustomerProfile(input) {
+    const session = getSession();
+    const customerId = session?.user?.customer_id;
+    if (!session || session.user?.role !== "Customer" || !customerId) {
+      return { ok: false, message: "Customer account could not be verified. Please sign in again." };
+    }
+    const db = getState();
+    const current = db.customers.find((item) => item.id === customerId);
+    if (!current) return { ok: false, message: "Customer profile was not found." };
+    const name = String(input.name || "").trim();
+    const contact = String(input.contact_person || "").trim();
+    const phone = String(input.phone || "").trim();
+    const address = String(input.address || "").trim();
+    if (!name || !contact || !phone) return { ok: false, message: "Enter your business/name, contact person, and phone number." };
+    const updated = { ...current, name, contact_person: contact, phone, address };
+    const idx = db.customers.findIndex((item) => item.id === customerId);
+    db.customers[idx] = updated;
+    saveState(true);
+    const { password: _password, ...safeRecord } = updated;
+    const sync = await pushToSupabase("customers", "update", safeRecord, customerId);
+    session.user = { ...session.user, full_name: contact, business_name: name, phone, address };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    return { ok: true, session, synced: sync.synced, syncError: sync.error || "" };
+  }
+
   async function deleteCustomer(id) {
     const db = getState();
     db.customers = db.customers.filter((c) => c.id !== id);
@@ -1762,6 +1787,7 @@
     closePosShift,
     logInventoryMovement,
     saveCustomer,
+    updateCurrentCustomerProfile,
     deleteCustomer,
     saveStaffMember,
     deleteStaffMember,
