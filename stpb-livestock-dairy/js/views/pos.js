@@ -86,9 +86,8 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <div class="page-eyebrow">Over-the-Counter POS · FEFO Traceable</div>
           <h1 class="page-title">Point of Sale Terminal</h1>
-          <p class="page-subtitle">Strictly for over-the-counter orders. Shows live stock &amp; origin from Breeding, Slaughter, Milking, Cheese &amp; Suppliers.</p>
+          <p class="page-note">Counter sales only. Stock availability and batch origin reflect farm production and supplier records.</p>
         </div>
         <div class="header-actions">
           <span class="badge badge-blue">Cashier: ${escapeHtml(user.full_name)}</span>

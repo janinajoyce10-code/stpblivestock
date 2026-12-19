@@ -114,9 +114,8 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <div class="page-eyebrow">Sales · Cashier Monitoring · Online Fulfillment</div>
           <h1 class="page-title">Sales &amp; Orders Monitoring</h1>
-          <p class="page-subtitle">Over-the-Counter POS is strictly counter orders; Online Delivery &amp; Pick-Up Later come from the Customer Portal.</p>
+          <p class="page-note">Counter sales and customer delivery or pickup orders are tracked separately.</p>
         </div>
         <div class="header-actions">
           ${STPB.Supabase.isLiveMode() ? `<button class="btn btn-secondary" id="sync-sales-btn">${Icons.database} Sync Live Orders</button>` : ""}
@@ -288,9 +287,7 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <div class="page-eyebrow">Accounts &amp; Buyers</div>
           <h1 class="page-title">Customers</h1>
-          <p class="page-subtitle">Wholesale meat dealers, restaurants, supermarkets, dairy distributors &amp; online buyers.</p>
         </div>
         <div class="header-actions"><button class="btn btn-primary" id="btn-add-cust">+ Add Customer</button></div>
       </div>
@@ -383,9 +380,7 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <div class="page-eyebrow">Cold-Chain &amp; Biosecurity</div>
           <h1 class="page-title">Monitoring &amp; Alerts</h1>
-          <p class="page-subtitle">Manage chiller temperatures for meat, poultry &amp; dairy plus prioritized operational alerts.</p>
         </div>
         <div class="header-actions"><button class="btn btn-primary" id="btn-add-zone">+ Add Cold Zone</button></div>
       </div>
@@ -511,9 +506,7 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <div class="page-eyebrow">Analytics &amp; Exports</div>
           <h1 class="page-title">Farm, POS &amp; Expiration Reports</h1>
-          <p class="page-subtitle">Export CSV ledgers for Products, Expiration Lots, Production &amp; Sales Channels.</p>
         </div>
         <div class="header-actions">
           <button class="btn btn-secondary" id="exp-products-csv">Export Products CSV</button>
@@ -642,9 +635,7 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <div class="page-eyebrow">Team · Cashiers · Access Control</div>
           <h1 class="page-title">Staff &amp; Cashiers</h1>
-          <p class="page-subtitle">Manage Organization Admin, OTC POS Cashiers, Farm Managers, Cold-Chain Officers &amp; Veterinary Staff.</p>
         </div>
         <div class="header-actions"><button class="btn btn-primary" id="btn-invite-staff">+ Add Staff / Cashier</button></div>
       </div>
@@ -708,9 +699,7 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <div class="page-eyebrow">Workspace &amp; Database Integration</div>
           <h1 class="page-title">Settings &amp; Supabase Connector</h1>
-          <p class="page-subtitle">Configure farm thresholds or connect your live Supabase PostgreSQL project &amp; Storage bucket anytime.</p>
         </div>
       </div>
 

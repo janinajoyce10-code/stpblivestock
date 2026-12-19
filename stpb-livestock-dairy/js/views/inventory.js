@@ -160,9 +160,7 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <div class="page-eyebrow">FEFO Cold-Chain &amp; Traceability</div>
           <h1 class="page-title">Inventory &amp; Product Expiration</h1>
-          <p class="page-subtitle">Per-batch expiration tracking across Meat, Poultry, and Dairy with origin traceability to Slaughter, Milking, Cheese &amp; Suppliers.</p>
         </div>
         <div class="header-actions"><button class="btn btn-primary" id="btn-add-batch">+ Add Batch / Lot</button></div>
       </div>

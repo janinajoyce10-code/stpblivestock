@@ -28,16 +28,109 @@
     return NAV_ITEMS.filter((it) => !it.roles || it.roles.includes(role));
   }
 
+  const NAV_STORAGE_PREFIX = "stpb_last_route_v1:";
+  let activeNavigationIdentity = null;
+
+  function navigationIdentity(session) {
+    const user = session && session.user;
+    if (!user) return null;
+    const account = user.customer_id || user.id || user.email || user.full_name || "account";
+    return [user.role || "unknown", account].join(":").toLowerCase();
+  }
+
+  function navigationStorageKey(session) {
+    const identity = navigationIdentity(session);
+    return identity ? NAV_STORAGE_PREFIX + encodeURIComponent(identity) : null;
+  }
+
+  function saveNavigation(session) {
+    const key = navigationStorageKey(session);
+    if (!key) return;
+    try {
+      localStorage.setItem(key, JSON.stringify({
+        route: currentRoute,
+        params: routeParams || {},
+        updatedAt: new Date().toISOString()
+      }));
+    } catch (error) {
+      console.warn("Unable to save the last visited module.", error);
+    }
+  }
+
+  function restoreNavigation(session) {
+    const identity = navigationIdentity(session);
+    if (!identity) {
+      activeNavigationIdentity = null;
+      return;
+    }
+    if (identity === activeNavigationIdentity) return;
+    activeNavigationIdentity = identity;
+
+    let saved = null;
+    const key = navigationStorageKey(session);
+    try {
+      saved = JSON.parse(localStorage.getItem(key) || "null");
+    } catch {
+      saved = null;
+    }
+
+    const user = session.user || {};
+    if (user.role === "Customer") {
+      const allowedViews = ["shop", "basket", "checkout", "orders"];
+      currentRoute = saved?.route === "storefront" ? "storefront" : "storefront";
+      const view = saved?.params?.storeView;
+      routeParams = { storeView: allowedViews.includes(view) ? view : "shop" };
+      return;
+    }
+
+    const allowedRoutes = getAllowedNav(user.role).map((item) => item.id);
+    currentRoute = allowedRoutes.includes(saved?.route)
+      ? saved.route
+      : user.role === "Cashier" && allowedRoutes.includes("pos")
+        ? "pos"
+        : allowedRoutes.includes("dashboard") ? "dashboard" : (allowedRoutes[0] || "dashboard");
+    routeParams = {};
+  }
+
+  function navigateTo(route, params = {}) {
+    currentRoute = route;
+    routeParams = params || {};
+    saveNavigation(STPB.Repo.getSession());
+    renderShell();
+  }
+
+
+  function showLegal(kind) {
+    const data = {
+      cookies: ["Cookie Policy", [["Storage used","STPB uses browser local storage for local workspace data and authentication session. Live authentication may use storage required to maintain a signed-in session."],["Essential storage","Essential storage supports sign-in, session continuity, and core application functions. Disabling it may prevent parts of the system from working."],["Optional technologies","The current application entry point does not declare analytics or advertising cookies. This must be reviewed if additional tracking or embedded services are introduced."],["Preferences","You may change your choice using Cookie Preferences in the footer. Clearing browser storage may reset your saved choice."]]],
+      privacy: ["Privacy Policy", [["Information handled","Depending on your role, STPB may process account details, contact information, delivery addresses, orders, sales, staff records, and farm operations data."],["Purpose","Information supports account access, order processing, farm operations, recordkeeping, and authorized business workflows."],["Storage and providers","Local workspace data is stored in the browser. Live mode uses the configured Supabase services. Confirm hosting, retention, backups, and other processors before publication."],["Requests and contact","Insert the verified business privacy contact, registered address, and Data Protection Officer details if applicable before publication."],["Retention","The business must confirm its retention schedule and applicable data subject request procedures."]]],
+      terms: ["Terms & Conditions", [["Accounts","Users must provide accurate account information, protect credentials, and use only the access assigned to their role."],["Products and availability","Product descriptions, prices, quantities, and availability may change as inventory changes. Confirm details at order time."],["Orders and fulfillment","Orders are subject to confirmation. Delivery and farm pickup arrangements, schedules, and fees must be confirmed by the business."],["Payments and refunds","The business must publish its approved payment, cancellation, refund, and dispute procedures before these terms become effective."],["Acceptable use","Users must not attempt unauthorized access, disrupt system operations, or misuse business or customer information."],["Business details","Add registered business identity, address, approved policies, contact details, and effective date before publication."]]]
+    };
+    const item = data[kind] || data.terms;
+    const body = '<article class="legal-document"><p class="legal-draft">DRAFT — requires business and legal review</p><h1>'+item[0]+'</h1>'+item[1].map(function(section){return '<section><h2>'+section[0]+'</h2><p>'+section[1]+'</p></section>';}).join('')+'<p class="legal-note">Working draft only. Complete the business details and obtain appropriate review before publication.</p></article>';
+    STPB.UI.openModal({title:item[0],bodyHtml:body,wide:true});
+  }
+
+  function mountUxPreferences() {
+    if (!document.getElementById("stpb-cookie-banner") && !localStorage.getItem("stpb_cookie_choice_v1")) {
+      const banner=document.createElement("section");
+      banner.id="stpb-cookie-banner"; banner.className="cookie-banner"; banner.setAttribute("aria-label","Cookie preferences");
+      banner.innerHTML='<div class="cookie-copy"><strong>Your privacy matters</strong><p>STPB uses essential browser storage for sign-in and core features. This notice does not enable optional tracking.</p><div class="cookie-links"><button data-legal="cookies">Cookie Policy</button><button data-legal="privacy">Privacy Policy</button></div></div><div class="cookie-actions"><button class="btn btn-primary btn-sm" data-choice="accepted">Accept</button><button class="btn btn-secondary btn-sm" data-choice="essential">Essential only</button><button class="cookie-preferences-link" data-preferences>Preferences</button></div>';
+      document.body.appendChild(banner);
+      banner.querySelectorAll("[data-choice]").forEach(function(button){button.addEventListener("click",function(){localStorage.setItem("stpb_cookie_choice_v1",JSON.stringify({choice:button.dataset.choice,updatedAt:new Date().toISOString()}));banner.remove();});});
+      banner.querySelectorAll("[data-legal]").forEach(function(button){button.addEventListener("click",function(){showLegal(button.dataset.legal);});});
+      banner.querySelector("[data-preferences]").addEventListener("click",function(){showLegal("cookies");});
+    }
+    document.querySelectorAll("[data-legal]").forEach(function(button){if(button.dataset.legalBound)return;button.dataset.legalBound="1";button.addEventListener("click",function(){showLegal(button.dataset.legal);});});
+    document.querySelectorAll("[data-cookie-preferences]").forEach(function(button){if(button.dataset.preferenceBound)return;button.dataset.preferenceBound="1";button.addEventListener("click",function(){showLegal("cookies");});});
+  }
+
   function renderCurrentView(contentEl) {
     const session = STPB.Repo.getSession();
     const ctx = {
       session,
       params: routeParams,
-      navigate: (route, params = {}) => {
-        currentRoute = route;
-        routeParams = params;
-        renderShell();
-      },
+      navigate: (route, params = {}) => navigateTo(route, params),
       refreshShell: renderShell,
     };
 
@@ -86,31 +179,132 @@
     }
   }
 
+  function renderCustomerShell(root, user) {
+    root.innerHTML = `
+      <div class="customer-app">
+        <header class="customer-header">
+          <a class="customer-brand" href="#" aria-label="S.T.P.B home">
+            <span class="brand-mark">${Icons.logo}</span>
+            <span class="brand-title">S.T.P.B Livestock<br/>&amp; Dairy Farm</span>
+          </a>
+          <nav class="customer-nav" aria-label="Store navigation">
+            <button type="button" class="customer-nav-link ${(routeParams.storeView || "shop") === "shop" ? "active" : ""}" data-store-view="shop">Shop</button>
+            <button type="button" class="customer-nav-link ${routeParams.storeView === "basket" || routeParams.storeView === "checkout" ? "active" : ""}" data-store-view="basket">Basket</button>
+            <button type="button" class="customer-nav-link ${routeParams.storeView === "orders" ? "active" : ""}" data-store-view="orders">My Orders</button>
+          </nav>
+          <div class="customer-account">
+            <span class="customer-account-name">${escapeHtml(user.full_name || "Customer")}</span>
+            <button class="customer-account-btn" id="customer-account-btn" aria-label="Account menu">${escapeHtml((user.full_name || "C").slice(0,1).toUpperCase())}</button>
+            <div class="dropdown-menu hidden" id="customer-account-menu">
+              <div class="customer-account-summary"><strong>${escapeHtml(user.full_name || "Customer")}</strong><span>${escapeHtml(user.email || "")}</span></div>
+              <button class="dropdown-item" id="customer-profile-btn">My profile &amp; account settings</button>
+              <button class="dropdown-item" id="customer-orders-btn">My orders</button>
+              <button class="dropdown-item" id="customer-signout-btn">Sign out</button>
+            </div>
+          </div>
+        </header>
+        <main class="customer-content" id="customer-content"></main>
+        <footer class="universal-footer"><div class="footer-brand"><strong>S.T.P.B Livestock &amp; Dairy Farm</strong><span>Farm operations and fresh products</span></div><div class="footer-links"><button data-legal="cookies">Cookie Policy</button><button data-legal="privacy">Privacy Policy</button><button data-legal="terms">Terms &amp; Conditions</button><button data-cookie-preferences>Cookie Preferences</button></div><small>© 2026 S.T.P.B Livestock &amp; Dairy Farm</small></footer>
+      </div>`;
+    renderCurrentView(root.querySelector("#customer-content"));
+    mountUxPreferences();
+    root.querySelectorAll("[data-store-view]").forEach((button) => {
+      button.addEventListener("click", () => {
+        navigateTo("storefront", { storeView: button.getAttribute("data-store-view") });
+      });
+    });
+    const accountMenu = root.querySelector("#customer-account-menu");
+    root.querySelector("#customer-account-btn").addEventListener("click", (event) => {
+      event.stopPropagation();
+      accountMenu.classList.toggle("hidden");
+    });
+    root.querySelector("#customer-profile-btn").addEventListener("click", () => {
+      accountMenu.classList.add("hidden");
+      const current = STPB.Repo.getSession()?.user || user;
+      STPB.UI.openModal({
+        title: "My profile",
+        wide: true,
+        bodyHtml: `<form id="customer-profile-form" class="customer-profile-form">
+          <p class="form-hint">Update the contact and delivery details associated with your customer account.</p>
+          <div class="form-group"><label class="form-label">Business / account name *</label><input class="form-control" name="name" required value="${escapeHtml(current.business_name || current.full_name || "")}"></div>
+          <div class="form-group"><label class="form-label">Contact person *</label><input class="form-control" name="contact_person" required value="${escapeHtml(current.full_name || "")}"></div>
+          <div class="form-group"><label class="form-label">Email / login ID</label><input class="form-control" value="${escapeHtml(current.email || "")}" disabled><small class="form-hint">Login email changes are managed through the authentication provider, not this profile form.</small></div>
+          <div class="form-group"><label class="form-label">Phone number *</label><input class="form-control" name="phone" required value="${escapeHtml(current.phone || "")}"></div>
+          <div class="form-group"><label class="form-label">Delivery address</label><textarea class="form-control" name="address" rows="3">${escapeHtml(current.address || "")}</textarea></div>
+          <div class="form-group"><label class="form-label">Password &amp; security</label><p class="form-hint">For security, password changes must use the verified sign-in recovery process. No password is stored or changed here.</p></div>
+          <div class="form-actions"><button type="button" class="btn btn-secondary" id="customer-profile-cancel">Cancel</button><button type="submit" class="btn btn-primary">Save changes</button></div>
+        </form>`,
+        onMount: (modal) => {
+          modal.querySelector("#customer-profile-cancel")?.addEventListener("click", () => STPB.UI.closeModal());
+          modal.querySelector("#customer-profile-form")?.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const submit = form.querySelector('button[type="submit"]');
+            const restore = STPB.UI.setButtonLoading(submit, "Saving...");
+            const data = new FormData(form);
+            try {
+              const result = await STPB.Repo.updateCurrentCustomerProfile({
+                name: data.get("name"), contact_person: data.get("contact_person"),
+                phone: data.get("phone"), address: data.get("address")
+              });
+              if (!result.ok) { toast(result.message, "error"); return; }
+              STPB.UI.closeModal();
+              toast(result.synced === false ? "Profile updated locally. Cloud sync needs attention." : "Profile updated.", result.synced === false ? "info" : "success");
+              renderShell();
+            } catch (error) { toast(error.message || "Unable to save profile.", "error"); }
+            finally { restore(); }
+          });
+        }
+      });
+    });
+    root.querySelector("#customer-orders-btn").addEventListener("click", () => {
+      navigateTo("storefront", { storeView: "orders" });
+    });
+    root.querySelector("#customer-signout-btn").addEventListener("click", async () => {
+      await STPB.Repo.signOut();
+      activeNavigationIdentity = null;
+      currentRoute = "dashboard";
+      routeParams = {};
+      toast("Signed out.", "info");
+      renderShell();
+    });
+    document.onclick = () => accountMenu.classList.add("hidden");
+  }
+
   function renderShell() {
     const root = document.getElementById("app-root");
     const session = STPB.Repo.getSession();
 
     if (!session) {
+      activeNavigationIdentity = null;
       STPB.Views.renderLogin(root, () => {
         const nextSess = STPB.Repo.getSession();
-        const role = nextSess?.user?.role || "Organization Admin";
-        currentRoute = role === "Customer" ? "storefront" : role === "Cashier" ? "pos" : "dashboard";
+        activeNavigationIdentity = null;
+        restoreNavigation(nextSess);
         renderShell();
       });
       return;
     }
 
+    restoreNavigation(session);
     const db = STPB.Repo.getState();
     const alerts = STPB.Repo.getAlerts();
     const urgentCount = alerts.filter((a) => a.severity === "urgent").length;
     const expAlertCount = db.product_batches.filter((b) => b.status === "expired" || b.status === "expiring_soon").length;
     const isLive = STPB.Supabase.isLiveMode();
     const user = session.user || STPB.Config.ADMIN_PROFILE;
+    if (user.role === "Customer") {
+      renderCustomerShell(root, user);
+      return;
+    }
     const allowedNav = getAllowedNav(user.role);
 
     if (!allowedNav.some((n) => n.id === currentRoute)) {
-      currentRoute = allowedNav[0]?.id || "dashboard";
+      currentRoute = user.role === "Cashier" && allowedNav.some((n) => n.id === "pos")
+        ? "pos" : (allowedNav[0]?.id || "dashboard");
+      routeParams = {};
     }
+    saveNavigation(session);
 
     let lastSection = "";
     const navHtml = allowedNav
@@ -149,34 +343,17 @@
               <span class="brand-title">S.T.P.B Livestock<br/>&amp; Dairy Farm</span>
             </div>
 
-            <div class="org-switcher">
-              <div class="org-label">Workspace ID</div>
-              <div class="org-name">
-                <span class="mono">${escapeHtml(session.workspaceId || STPB.Config.ORG_SLUG)}</span>
-                <span style="font-size:9px;color:#60a5fa;">&#9679;</span>
-              </div>
+            <div class="workspace-identity">
+              <span class="workspace-indicator" aria-hidden="true"></span>
+              <span>S.T.P.B Integrated Farms</span>
             </div>
 
             <nav class="nav-list">${navHtml}</nav>
           </div>
 
           <div class="sidebar-bottom">
-            ${
-              user.role === "Organization Admin"
-                ? `
-              <div class="help-box" id="sidebar-help-btn">
-                <span>${Icons.database}</span>
-                <div>
-                  <div class="title">Supabase SQL Ready</div>
-                  <div class="sub">${isLive ? "Live DB Connected" : "Local Storage Active"}</div>
-                </div>
-              </div>
-            `
-                : ""
-            }
             <div class="sidebar-version">
-              <span>S.T.P.B Suite v2.0</span>
-              <span>PHP</span>
+              <span>S.T.P.B Livestock &amp; Dairy</span>
             </div>
           </div>
         </aside>
@@ -187,7 +364,7 @@
               <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Menu">${Icons.menu}</button>
               <div class="search-box">
                 <span class="search-icon">${Icons.search}</span>
-                <input type="text" id="global-search-input" placeholder="Search products, batches, animals, suppliers, orders..." autocomplete="off" />
+                <input type="text" id="global-search-input" placeholder="Search records..." autocomplete="off" />
                 <span class="kbd">Ctrl+K</span>
                 <div class="search-results-dropdown hidden" id="global-search-results"></div>
               </div>
@@ -266,19 +443,9 @@
 
     root.querySelectorAll(".nav-item[data-route]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        currentRoute = btn.getAttribute("data-route");
-        routeParams = {};
-        renderShell();
+        navigateTo(btn.getAttribute("data-route"));
       });
     });
-
-    const helpBtn = root.querySelector("#sidebar-help-btn");
-    if (helpBtn) {
-      helpBtn.addEventListener("click", () => {
-        currentRoute = "settings";
-        renderShell();
-      });
-    }
 
     root.querySelector("#mobile-menu-btn").addEventListener("click", () => {
       root.querySelector("#app-sidebar").classList.toggle("open");
@@ -304,16 +471,14 @@
 
     root.querySelectorAll(".notif-jump").forEach((b) => {
       b.addEventListener("click", () => {
-        currentRoute = b.getAttribute("data-jump");
-        renderShell();
+        navigateTo(b.getAttribute("data-jump"));
       });
     });
 
     const settingsBtn = root.querySelector("#menu-settings-btn");
     if (settingsBtn) {
       settingsBtn.addEventListener("click", () => {
-        currentRoute = "settings";
-        renderShell();
+        navigateTo("settings");
       });
     }
 
@@ -367,8 +532,7 @@
           .join("");
         searchDrop.querySelectorAll(".search-result-item").forEach((el) => {
           el.addEventListener("click", () => {
-            currentRoute = el.getAttribute("data-sroute");
-            renderShell();
+            navigateTo(el.getAttribute("data-sroute"));
           });
         });
       }
@@ -377,6 +541,8 @@
 
     searchInput.addEventListener("click", (e) => e.stopPropagation());
     searchDrop.addEventListener("click", (e) => e.stopPropagation());
+
+    const footer=document.createElement("footer"); footer.className="universal-footer admin-universal-footer"; footer.innerHTML='<div class="footer-brand"><strong>S.T.P.B Livestock &amp; Dairy Farm</strong><span>Farm operations and fresh products</span></div><div class="footer-links"><button data-legal="cookies">Cookie Policy</button><button data-legal="privacy">Privacy Policy</button><button data-legal="terms">Terms &amp; Conditions</button><button data-cookie-preferences>Cookie Preferences</button></div><small>© 2026 S.T.P.B Livestock &amp; Dairy Farm</small>'; root.appendChild(footer); mountUxPreferences();
 
     document.onclick = () => {
       const pd = document.getElementById("profile-dropdown");
@@ -401,6 +567,7 @@
   document.addEventListener("DOMContentLoaded", async () => {
     STPB.Repo.getState();
     renderShell();
+    mountUxPreferences();
     if (STPB.Repo.getSession() && STPB.Supabase.isLiveMode()) {
       const r = await STPB.Repo.syncFromSupabase();
       if (r.ok) renderShell();

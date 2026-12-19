@@ -536,9 +536,7 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <div class="page-eyebrow">Catalog &amp; Perishables CRUD</div>
           <h1 class="page-title">Meat, Poultry &amp; Dairy Products</h1>
-          <p class="page-subtitle">Create products with sample/camera pictures, update pricing, track earliest expiration, or safely archive records.</p>
         </div>
         <div class="header-actions">
           <button class="btn btn-primary" id="btn-create-product">+ Create Product</button>
@@ -589,7 +587,7 @@
                       <div class="product-body">
                         <div class="product-sku">${escapeHtml(p.sku)} · ${escapeHtml(p.storage_zone)}</div>
                         <h3 class="product-name">${escapeHtml(p.name)}</h3>
-                        <p class="product-desc">${escapeHtml(p.description || "No description provided.")}</p>
+                        ${p.description ? `<p class="product-desc">${escapeHtml(p.description)}</p>` : ""}
 
                         <div class="product-metrics">
                           <div>
