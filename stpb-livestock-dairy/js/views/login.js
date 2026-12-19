@@ -13,6 +13,12 @@
     container.innerHTML = `
       <div class="login-layout">
         <aside class="login-hero">
+          <img
+            class="login-hero-photo"
+            src="https://upload.wikimedia.org/wikipedia/commons/f/fc/Farmer_working_in_the_field_with_their_tractor.jpg"
+            alt="Farmer working in a field beside a tractor"
+            fetchpriority="high"
+          />
           <div class="brand-lockup">
             <span class="brand-mark">${Icons.logo}</span>
             <span class="brand-title">S.T.P.B Livestock &amp; Dairy Farm</span>
@@ -29,8 +35,14 @@
           </div>
 
           <div class="login-hero-footer">
-            ${Icons.shield}
-            <span>Authorized access for staff and customers</span>
+            <span class="login-secure-note">${Icons.shield} Authorized access for staff and customers</span>
+            <a
+              class="login-photo-credit"
+              href="https://commons.wikimedia.org/wiki/File:Farmer_working_in_the_field_with_their_tractor.jpg"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Photo by Gillsaab1998, released under CC0 1.0"
+            >Photo: Gillsaab1998 · CC0 1.0</a>
           </div>
         </aside>
 
