@@ -1,20 +1,31 @@
 :root {
-  --navy-950: #070e18;
-  --navy-900: #0c1524;
-  --navy-800: #142136;
-  --navy-700: #1e2f4a;
-  --blue-600: #1d4ed8;
-  --blue-700: #1e40af;
-  --blue-500: #2563eb;
-  --blue-100: #dbeafe;
-  --blue-50: #eff6ff;
-  --bg-page: #f4f6f9;
+  /* STPB brand foundation: forest green, harvest gold, and warm neutrals. */
+  --brand-forest: #17432d;
+  --brand-forest-deep: #103522;
+  --brand-green: #28613f;
+  --brand-green-hover: #1f5033;
+  --brand-sage: #e8efe8;
+  --brand-sage-soft: #f1f5ef;
+  --brand-gold: #d2a13b;
+  --brand-gold-soft: #fbf2dc;
+
+  /* Legacy aliases are retained so existing components inherit the new brand safely. */
+  --navy-950: #0d2b1d;
+  --navy-900: #123925;
+  --navy-800: #1b4930;
+  --navy-700: #25583a;
+  --blue-600: var(--brand-green);
+  --blue-700: var(--brand-green-hover);
+  --blue-500: #39794f;
+  --blue-100: var(--brand-sage);
+  --blue-50: var(--brand-sage-soft);
+  --bg-page: #f7f8f3;
   --bg-card: #ffffff;
-  --border: #e4e8ee;
-  --border-strong: #cfd6e0;
-  --text-main: #0b1320;
-  --text-secondary: #415066;
-  --text-muted: #66758c;
+  --border: #e2e7df;
+  --border-strong: #c8d2c6;
+  --text-main: #1d2b22;
+  --text-secondary: #46564a;
+  --text-muted: #718075;
   --green-600: #15803d;
   --green-100: #dcfce7;
   --amber-600: #b45309;
@@ -26,9 +37,9 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
-  --shadow-sm: 0 1px 2px rgba(11, 19, 32, 0.04);
-  --shadow-md: 0 10px 28px rgba(11, 19, 32, 0.07);
-  --shadow-lg: 0 22px 54px rgba(11, 19, 32, 0.16);
+  --shadow-sm: 0 1px 2px rgba(23, 67, 45, 0.05);
+  --shadow-md: 0 10px 28px rgba(23, 67, 45, 0.08);
+  --shadow-lg: 0 22px 54px rgba(16, 53, 34, 0.18);
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-display: "Space Grotesk", "Plus Jakarta Sans", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
@@ -88,7 +99,7 @@ a {
 }
 
 .login-hero {
-  background: radial-gradient(circle at 18% 18%, #162640 0%, var(--navy-900) 62%, var(--navy-950) 100%);
+  background: radial-gradient(circle at 18% 18%, #28583a 0%, var(--navy-900) 62%, var(--navy-950) 100%);
   color: #f8fafc;
   padding: 36px 48px;
   display: flex;
@@ -104,7 +115,7 @@ a {
   width: 440px;
   height: 440px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(29, 78, 216, 0.16), transparent 70%);
+  background: radial-gradient(circle, rgba(210, 161, 59, 0.16), transparent 70%);
   bottom: -140px;
   right: -120px;
   pointer-events: none;
@@ -190,7 +201,7 @@ a {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #60a5fa;
+  background: var(--brand-gold);
 }
 
 .login-hero-body h1 {
@@ -230,8 +241,8 @@ a {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: rgba(37, 99, 235, 0.22);
-  color: #60a5fa;
+  background: rgba(210, 161, 59, 0.20);
+  color: var(--brand-gold);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -328,7 +339,7 @@ a {
 .form-control:focus {
   outline: none;
   border-color: var(--blue-600);
-  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+  box-shadow: 0 0 0 3px rgba(40, 97, 63, 0.14);
 }
 
 .form-hint {
@@ -392,7 +403,7 @@ a {
 .btn-primary {
   background: var(--blue-600);
   color: #ffffff;
-  box-shadow: 0 1px 2px rgba(29, 78, 216, 0.25);
+  box-shadow: 0 1px 2px rgba(40, 97, 63, 0.22);
 }
 
 .btn-primary:hover {
@@ -556,7 +567,7 @@ a {
   background: var(--blue-600);
   color: #ffffff;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(29, 78, 216, 0.35);
+  box-shadow: 0 4px 12px rgba(16, 53, 34, 0.28);
 }
 
 .nav-badge {
@@ -1132,7 +1143,7 @@ a {
 .badge-green { background: var(--green-100); color: #15803d; }
 .badge-amber { background: var(--amber-100); color: #b45309; }
 .badge-red { background: var(--red-100); color: #b91c1c; }
-.badge-blue { background: var(--blue-100); color: #1d4ed8; }
+.badge-blue { background: var(--brand-sage); color: var(--brand-forest); }
 .badge-purple { background: var(--purple-100); color: #6d28d9; }
 .badge-gray { background: #f1f5f9; color: #475569; }
 
@@ -1591,7 +1602,7 @@ a {
 
 .sample-thumb.selected {
   border-color: var(--blue-600);
-  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.2);
+  box-shadow: 0 0 0 2px rgba(40, 97, 63, 0.18);
 }
 
 .sample-thumb img {
