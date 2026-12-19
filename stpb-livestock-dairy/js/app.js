@@ -149,12 +149,9 @@
               <span class="brand-title">S.T.P.B Livestock<br/>&amp; Dairy Farm</span>
             </div>
 
-            <div class="org-switcher">
-              <div class="org-label">Workspace ID</div>
-              <div class="org-name">
-                <span class="mono">${escapeHtml(session.workspaceId || STPB.Config.ORG_SLUG)}</span>
-                <span style="font-size:9px;color:#60a5fa;">&#9679;</span>
-              </div>
+            <div class="workspace-identity">
+              <span class="workspace-indicator" aria-hidden="true"></span>
+              <span>S.T.P.B Integrated Farms</span>
             </div>
 
             <nav class="nav-list">${navHtml}</nav>
@@ -175,8 +172,7 @@
                 : ""
             }
             <div class="sidebar-version">
-              <span>S.T.P.B Suite v2.0</span>
-              <span>PHP</span>
+              <span>S.T.P.B Livestock &amp; Dairy</span>
             </div>
           </div>
         </aside>
@@ -187,7 +183,7 @@
               <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Menu">${Icons.menu}</button>
               <div class="search-box">
                 <span class="search-icon">${Icons.search}</span>
-                <input type="text" id="global-search-input" placeholder="Search products, batches, animals, suppliers, orders..." autocomplete="off" />
+                <input type="text" id="global-search-input" placeholder="Search records..." autocomplete="off" />
                 <span class="kbd">Ctrl+K</span>
                 <div class="search-results-dropdown hidden" id="global-search-results"></div>
               </div>
