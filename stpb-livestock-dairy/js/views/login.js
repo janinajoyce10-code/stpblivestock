@@ -1,6 +1,5 @@
 /**
- * Split-Screen Enterprise Login & Customer Registration View — S.T.P.B Livestock & Dairy Farm
- * No auto-fillers: requires real email + password sign-in, plus Customer Sign Up.
+ * Login and customer registration view for S.T.P.B Livestock & Dairy Farm.
  */
 (function (global) {
   const STPB = (global.STPB = global.STPB || {});
@@ -20,32 +19,18 @@
           </div>
 
           <div class="login-hero-body">
-            <div class="hero-pill">
-              <span class="hero-pill-dot"></span> ONE WORKSPACE. EVERY OPERATION.
-            </div>
-            <h1>Run every farm, POS &amp; cold-chain operation with clarity.</h1>
-            <p>
-              Breeding, slaughter, milking, cheese production, supplier restock, over-the-counter POS, and online customer orders—unified for S.T.P.B.
-            </p>
+            <h1>Farm operations, in one place.</h1>
+            <p>Manage livestock, dairy production, inventory, sales, and customer orders.</p>
             <ul class="hero-checks">
-              <li>
-                <span class="hero-check-icon">${Icons.check}</span>
-                <span>FEFO batch &amp; expiration intelligence across chillers</span>
-              </li>
-              <li>
-                <span class="hero-check-icon">${Icons.check}</span>
-                <span>Over-the-Counter POS connected to breeding, slaughter &amp; dairy</span>
-              </li>
-              <li>
-                <span class="hero-check-icon">${Icons.check}</span>
-                <span>Online Customer Delivery &amp; Pick-Up Later storefront</span>
-              </li>
+              <li><span class="hero-check-icon">${Icons.check}</span><span>Livestock and production records</span></li>
+              <li><span class="hero-check-icon">${Icons.check}</span><span>Inventory, batches, and expiration tracking</span></li>
+              <li><span class="hero-check-icon">${Icons.check}</span><span>Point-of-sale and customer orders</span></li>
             </ul>
           </div>
 
           <div class="login-hero-footer">
             ${Icons.shield}
-            <span>Secure access · Supabase Auth ready · Audit trailed</span>
+            <span>Authorized access for staff and customers</span>
           </div>
         </aside>
 
@@ -62,8 +47,7 @@
             ${
               authTab === "signin"
                 ? `
-              <h2>Welcome back</h2>
-              <p class="subtitle">Sign in with your Staff, Cashier, Admin, or Customer credentials.</p>
+              <h2>Sign in</h2>
 
               <form id="login-form" autocomplete="off">
                 <div class="form-group">
@@ -96,13 +80,12 @@
                 <div id="auth-error-box" class="hidden" style="margin-bottom:14px;padding:10px 12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12.5px;line-height:1.45;"></div>
 
                 <button type="submit" class="btn btn-primary btn-block" id="login-submit-btn">
-                  Sign in to workspace
+                  Sign in
                 </button>
               </form>
             `
                 : `
-              <h2>Create Customer Account</h2>
-              <p class="subtitle">Sign up to place Online Delivery or Pick-Up Later orders.</p>
+              <h2>Create customer account</h2>
 
               <form id="signup-form" autocomplete="off">
                 <div class="form-group">
@@ -141,15 +124,10 @@
 
             <div class="login-help">
               Having trouble? <a href="#" id="contact-admin-link">Contact your administrator</a>
-              <div style="margin-top:6px;font-size:11.5px;color:var(--text-muted);">
-                Auth mode: <strong class="mono">${STPB.Supabase.isLiveMode() ? "Live Supabase Auth" : "Local Workspace"}</strong>
-              </div>
+              <div class="auth-mode">${STPB.Supabase.isLiveMode() ? "Connected to Supabase" : "Local workspace mode"}</div>
             </div>
           </div>
 
-          <div class="login-legal">
-            By signing in, you agree to S.T.P.B Farm Operations Policies &amp; Data Integrity Standards.
-          </div>
         </main>
       </div>
     `;
