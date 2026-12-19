@@ -171,6 +171,16 @@
     currency: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v18"/><path d="M6 4h7a4 4 0 0 1 0 8H6"/><line x1="3" y1="7.5" x2="16" y2="7.5"/><line x1="3" y1="10.5" x2="16" y2="10.5"/></svg>`,
   };
 
+  function setButtonLoading(button, label = 'Please wait...') {
+    if (!button || button.dataset.loading === 'true') return () => {};
+    const original = button.innerHTML; button.dataset.loading = 'true'; button.disabled = true; button.setAttribute('aria-busy','true');
+    button.innerHTML = '<span class="ui-spinner" aria-hidden="true"></span>' + escapeHtml(label);
+    return () => { button.innerHTML = original; button.disabled = false; button.removeAttribute('aria-busy'); delete button.dataset.loading; };
+  }
+  function skeleton(type = 'text', count = 3) {
+    const n = Math.max(1, Math.min(12, Number(count) || 1));
+    return '<div class="skeleton-group skeleton-' + escapeHtml(type) + '" aria-label="Loading" aria-busy="true">' + Array.from({length:n},()=>'<span class="skeleton-block"></span>').join('') + '</div>';
+  }
   STPB.UI = {
     escapeHtml,
     formatMoney,
@@ -182,6 +192,8 @@
     openModal,
     closeModal,
     downloadCsv,
+    setButtonLoading,
+    skeleton,
     Icons,
   };
 })(window);
