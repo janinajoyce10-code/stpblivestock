@@ -130,6 +130,8 @@
             <button class="customer-account-btn" id="customer-account-btn" aria-label="Account menu">${escapeHtml((user.full_name || "C").slice(0,1).toUpperCase())}</button>
             <div class="dropdown-menu hidden" id="customer-account-menu">
               <div class="customer-account-summary"><strong>${escapeHtml(user.full_name || "Customer")}</strong><span>${escapeHtml(user.email || "")}</span></div>
+              <button class="dropdown-item" id="customer-profile-btn">My profile &amp; account settings</button>
+              <button class="dropdown-item" id="customer-orders-btn">My orders</button>
               <button class="dropdown-item" id="customer-signout-btn">Sign out</button>
             </div>
           </div>
@@ -150,6 +152,48 @@
     root.querySelector("#customer-account-btn").addEventListener("click", (event) => {
       event.stopPropagation();
       accountMenu.classList.toggle("hidden");
+    });
+    root.querySelector("#customer-profile-btn").addEventListener("click", () => {
+      accountMenu.classList.add("hidden");
+      const current = STPB.Repo.getSession()?.user || user;
+      STPB.UI.openModal({
+        title: "My profile",
+        wide: true,
+        bodyHtml: `<form id="customer-profile-form" class="customer-profile-form">
+          <p class="form-hint">Update the contact and delivery details associated with your customer account.</p>
+          <div class="form-group"><label class="form-label">Business / account name *</label><input class="form-control" name="name" required value="${escapeHtml(current.business_name || current.full_name || "")}"></div>
+          <div class="form-group"><label class="form-label">Contact person *</label><input class="form-control" name="contact_person" required value="${escapeHtml(current.full_name || "")}"></div>
+          <div class="form-group"><label class="form-label">Email / login ID</label><input class="form-control" value="${escapeHtml(current.email || "")}" disabled><small class="form-hint">Login email changes are managed through the authentication provider, not this profile form.</small></div>
+          <div class="form-group"><label class="form-label">Phone number *</label><input class="form-control" name="phone" required value="${escapeHtml(current.phone || "")}"></div>
+          <div class="form-group"><label class="form-label">Delivery address</label><textarea class="form-control" name="address" rows="3">${escapeHtml(current.address || "")}</textarea></div>
+          <div class="form-group"><label class="form-label">Password &amp; security</label><p class="form-hint">For security, password changes must use the verified sign-in recovery process. No password is stored or changed here.</p></div>
+          <div class="form-actions"><button type="button" class="btn btn-secondary" id="customer-profile-cancel">Cancel</button><button type="submit" class="btn btn-primary">Save changes</button></div>
+        </form>`,
+        onMount: (modal) => {
+          modal.querySelector("#customer-profile-cancel")?.addEventListener("click", () => STPB.UI.closeModal());
+          modal.querySelector("#customer-profile-form")?.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const submit = form.querySelector('button[type="submit"]');
+            const restore = STPB.UI.setButtonLoading(submit, "Saving...");
+            const data = new FormData(form);
+            try {
+              const result = await STPB.Repo.updateCurrentCustomerProfile({
+                name: data.get("name"), contact_person: data.get("contact_person"),
+                phone: data.get("phone"), address: data.get("address")
+              });
+              if (!result.ok) { toast(result.message, "error"); return; }
+              STPB.UI.closeModal();
+              toast(result.synced === false ? "Profile updated locally. Cloud sync needs attention." : "Profile updated.", result.synced === false ? "info" : "success");
+              renderShell();
+            } catch (error) { toast(error.message || "Unable to save profile.", "error"); }
+            finally { restore(); }
+          });
+        }
+      });
+    });
+    root.querySelector("#customer-orders-btn").addEventListener("click", () => {
+      currentRoute = "storefront"; routeParams = { storeView: "orders" }; renderShell();
     });
     root.querySelector("#customer-signout-btn").addEventListener("click", async () => {
       await STPB.Repo.signOut();
