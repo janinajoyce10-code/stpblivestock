@@ -267,9 +267,7 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <div class="page-eyebrow">Breeding · Slaughter · Milking · Cheese</div>
           <h1 class="page-title">Breeding &amp; Animals Production</h1>
-          <p class="page-subtitle">Determine what products are ready to sell in POS by logging slaughter cuts, daily milk, cheese batches, and egg grading.</p>
         </div>
         <div class="header-actions">
           <button class="btn btn-secondary" id="btn-new-breeding">+ Log Breeding / AI</button>
