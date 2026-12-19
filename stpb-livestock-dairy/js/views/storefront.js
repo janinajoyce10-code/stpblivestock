@@ -10,10 +10,13 @@
   let storeCart = [];
   let fulfillmentMode = "delivery";
   let searchTerm = "";
+  let activeCustomerKey = null;
 
   function renderStorefront(container, ctx) {
     const db = STPB.Repo.getState();
     const signedUser = ctx.session?.user;
+    const customerKey = signedUser?.customer_id || signedUser?.email || signedUser?.full_name || "customer";
+    if (activeCustomerKey !== customerKey) { storeCart = []; activeCustomerKey = customerKey; }
     const view = ctx.params?.storeView || "shop";
     const categories = [
       { id: "all", label: "All products" },
@@ -33,9 +36,7 @@
     const customerName = signedUser?.business_name || signedUser?.full_name || "";
     const orders = db.sales_orders.filter((order) =>
       order.order_channel === "online" &&
-      (order.customer_id === signedUser?.customer_id ||
-       order.customer_name === signedUser?.business_name ||
-       order.customer_name === signedUser?.full_name)
+      (signedUser?.customer_id ? order.customer_id === signedUser.customer_id : order.customer_name === customerName)
     ).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
 
     const productList = db.products.filter((p) => !p.is_archived)
@@ -156,6 +157,10 @@
 
     const rerender = (nextView = view) => {
       ctx.params.storeView = nextView;
+      document.querySelectorAll(".customer-nav-link").forEach((link) => {
+        const target = link.getAttribute("data-store-view");
+        link.classList.toggle("active", target === nextView || (target === "basket" && nextView === "checkout"));
+      });
       renderStorefront(container, ctx);
     };
     container.querySelectorAll("[data-go-shop]").forEach((button) => button.addEventListener("click", () => rerender("shop")));
