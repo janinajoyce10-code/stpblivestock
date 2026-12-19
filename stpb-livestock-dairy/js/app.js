@@ -95,9 +95,9 @@
             <span class="brand-title">S.T.P.B Livestock<br/>&amp; Dairy Farm</span>
           </a>
           <nav class="customer-nav" aria-label="Store navigation">
-            <button type="button" class="customer-nav-link" data-store-view="shop">Shop</button>
-            <button type="button" class="customer-nav-link" data-store-view="basket">Basket</button>
-            <button type="button" class="customer-nav-link" data-store-view="orders">My Orders</button>
+            <button type="button" class="customer-nav-link ${(routeParams.storeView || "shop") === "shop" ? "active" : ""}" data-store-view="shop">Shop</button>
+            <button type="button" class="customer-nav-link ${routeParams.storeView === "basket" || routeParams.storeView === "checkout" ? "active" : ""}" data-store-view="basket">Basket</button>
+            <button type="button" class="customer-nav-link ${routeParams.storeView === "orders" ? "active" : ""}" data-store-view="orders">My Orders</button>
           </nav>
           <div class="customer-account">
             <span class="customer-account-name">${escapeHtml(user.full_name || "Customer")}</span>
