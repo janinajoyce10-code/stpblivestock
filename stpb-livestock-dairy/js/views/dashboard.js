@@ -5,15 +5,120 @@
   const STPB = (global.STPB = global.STPB || {});
   const { formatMoneyCompact, formatMoney, formatDateTime, getGreeting, escapeHtml, Icons } = STPB.UI;
 
+  function mountAnalytics(container, orders) {
+    const root = container.querySelector("#sales-analysis");
+    const kpi = container.querySelector("#sales-kpi");
+    const dateFmt = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Manila"});
+    const iso = d => dateFmt.format(d);
+    const today = iso(new Date());
+    const shift = (day,n) => new Date(Date.parse(day)+86400000*n).toISOString().slice(0,10);
+    const money = cents => formatMoney(cents/100);
+    const label = key => key==="online" ? "Online" : key==="over_the_counter" ? "Counter POS" : "Other";
+    root.innerHTML = `
+      <style>
+      #sales-analysis{min-width:0}
+      #sales-analysis .sa-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0}
+      #sales-analysis label{display:grid;gap:5px;font-size:12px;font-weight:600;min-width:0;flex:1 1 126px}
+      #sales-analysis :is(input,select){color:inherit;background:var(--bg-card);border:1px solid var(--border);border-radius:7px;font:inherit;padding:8px;width:100%;min-width:0}
+      #sales-analysis .sa-chart{display:flex;gap:5px;overflow:auto;scrollbar-width:thin;padding:8px 0}
+      #sales-analysis .sa-chart button{flex:1 0 56px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px;padding:6px 3px;border:0;background:transparent;font:inherit;font-size:11px;color:inherit;cursor:pointer;border-radius:6px;white-space:nowrap}
+      #sales-analysis .sa-chart button:is(:hover,[aria-pressed=true]){background:#e2f3e8;color:#15402e}
+      #sales-analysis .sa-chart i{display:block;background:#24734b;width:78%;border-radius:4px 4px 0 0}
+      #sales-analysis .sa-detail{max-height:215px;overflow:auto;margin-top:8px}
+      #sales-analysis table{width:100%;font-size:12px;white-space:nowrap}
+      #sales-analysis :is(th,td){text-align:left;padding:6px}
+      </style>
+      <div class="card-header"><h3 class="card-title">Sales analysis</h3><button class="btn btn-secondary btn-sm" type="button" id="sa-reset">Reset</button></div>
+      <form class="sa-form">
+      <label>Period<select name="period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="quarter" selected>Previous 3 months</option><option value="all">All loaded dates</option><option value="custom">Custom dates</option></select></label>
+      <label>Channel<select name="channel"><option value="">All channels</option><option value="over_the_counter">Counter POS</option><option value="online">Online</option></select></label>
+      <label>Group by<select name="grain"><option value="day">Day</option><option value="month">Month</option></select></label>
+      <label>From<input type="date" name="start"></label><label>Through<input type="date" name="end"></label>
+      </form>
+      <div id="sa-results" aria-live="polite"></div>
+      <p class="card-subtitle">Completed orders by sale date · Manila time · Filters apply to sales analysis and the sales card only.</p>`;
+    const form = root.querySelector("form"), f = form.elements;
+    const out = root.querySelector("#sa-results");
+    const rows = orders;
+    const message = msg => {out.textContent=msg;kpi.textContent=msg;};
+    function range(){
+      const period = f.period.value;
+      if(period==="custom") return;
+      if(period==="quarter"){
+        const first=new Date(today.slice(0,7)+"-01T00:00:00Z");
+        f.end.value=shift(first.toISOString().slice(0,10),-1);
+        first.setUTCMonth(first.getUTCMonth()-3);
+        f.start.value=first.toISOString().slice(0,10);
+        f.grain.value="month";
+        return;
+      }
+      const days = rows.filter(o=>Number.isFinite(Date.parse(o.sold_at))).map(o=>iso(new Date(o.sold_at))).sort();
+      f.end.value = period==="all" ? days.at(-1)||today : today;
+      f.start.value = period==="all" ? days[0]||today : shift(today,1-Number(period));
+      f.grain.value = period==="all"||period==="90" ? "month" : "day";
+    }
+    function render(){
+      if (!rows) return;
+      const a=f.start.value,b=f.end.value;
+      if(!a||!b||a>b||a.length!==10||b.length!==10||b==="9999-12-31") return message("Choose a valid start and end date.");
+      const monthly=f.grain.value==="month";
+      const key=d=>monthly?d.slice(0,7):d;
+      const buckets=new Map();
+      for(let day=a;day<=b;day=shift(day,1)){
+        if(!buckets.has(key(day))) buckets.set(key(day),0);
+        if(buckets.size>366) return message("Choose a shorter range or group by month.");
+      }
+      const selected=[];
+      let total=0;
+      for(const o of rows){
+        if(o.status!=="Completed" || (f.channel.value && o.order_channel!==f.channel.value)) continue;
+        if(!Number.isFinite(Date.parse(o.sold_at)) || o.total_amount==null || !Number.isFinite(Number(o.total_amount))) continue;
+        const d=iso(new Date(o.sold_at));
+        if(d<a||d>b) continue;
+        const cents=Math.round(Number(o.total_amount)*100);
+        total+=cents;
+        buckets.set(key(d),buckets.get(key(d))+cents);
+        selected.push({d,cents,o});
+      }
+      selected.sort((x,y)=>Date.parse(y.o.sold_at)-Date.parse(x.o.sold_at));
+
+      kpi.innerHTML=`<div class="kpi-top"><span class="kpi-label">Completed sales</span><span class="kpi-icon blue">${Icons.currency}</span></div><div class="kpi-value mono">${money(total)}</div><div class="kpi-meta">${selected.length} orders · ${a} – ${b}</div>`;
+      if(!selected.length){out.textContent="No completed sales match these filters.";return;}
+      const max=Math.max(1,...buckets.values());
+      out.innerHTML=`<b>${selected.length} orders · ${money(total/selected.length)} average</b>
+        <p class="card-subtitle">Select a bar to inspect its orders. Select again for the full period.</p>
+        <div class="sa-chart">${Array.from(buckets,([k,n])=>`<button type="button" data-bucket="${k}" aria-pressed="false" title="${k} · ${money(n)}"><span>${money(n)}</span><i style="height:${Math.max(0,110*n/max)}px"></i>${monthly?k:k.slice(5)}</button>`).join("")}</div>
+        <details><summary style="cursor:pointer"></summary><div class="sa-detail"></div></details>`;
+      const details=out.querySelector("details");
+      function show(k){
+        const list=k?selected.filter(x=>key(x.d)===k):selected;
+        details.querySelector("summary").textContent=(k||"All dates")+" · "+list.length+" orders · "+money(list.reduce((s,x)=>s+x.cents,0));
+        details.querySelector("div").innerHTML=`<table><thead><tr><th>Date</th><th>Invoice</th><th>Channel</th><th>Amount</th></tr></thead><tbody>${list.map(({d,cents,o})=>`<tr><td>${d}</td><td>${escapeHtml(String(o.invoice_number||"—"))}</td><td>${label(o.order_channel)}</td><td>${money(cents)}</td></tr>`).join("")}</tbody></table>`;
+      }
+      show("");
+      const buttons=out.querySelectorAll("button");
+      buttons.forEach(btn=>btn.onclick=()=>{
+        const chosen=btn.getAttribute("aria-pressed")!=="true";
+        buttons.forEach(b=>b.setAttribute("aria-pressed",String(chosen&&b===btn)));
+        show(chosen?btn.dataset.bucket:"");details.open=true;
+      });
+    }
+    form.onsubmit=e=>e.preventDefault();
+    form.onchange=e=>{
+      if(!rows)return;
+      if(e.target===f.period)range();
+      if(e.target===f.start||e.target===f.end)f.period.value="custom";
+      render();
+    };
+    root.querySelector("#sa-reset").onclick=()=>{form.reset();range();render();};
+    range();render();
+  }
+
   function renderDashboard(container, ctx) {
     const db = STPB.Repo.getState();
     const activeProducts = db.products.filter((p) => !p.is_archived);
     const alerts = STPB.Repo.getAlerts();
     const urgentCount = alerts.filter((a) => a.severity === "urgent").length;
-
-    const totalRevenue = db.sales_orders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
-    const otcOrders = db.sales_orders.filter((o) => o.order_channel === "over_the_counter");
-    const onlineOrders = db.sales_orders.filter((o) => o.order_channel === "online");
 
     let inventoryValue = 0;
     let totalUnits = 0;
@@ -45,19 +150,6 @@
     const expiredBatches = db.product_batches.filter((b) => b.status === "expired").length;
     const pendingPOs = db.purchase_orders.filter((p) => p.status !== "Received" && p.status !== "Cancelled").length;
 
-    const dayLabels = [];
-    const dayTotals = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const iso = d.toISOString().slice(0, 10);
-      dayLabels.push(i === 0 ? "Today" : d.toLocaleDateString("en-US", { weekday: "short" }));
-      const sum = db.sales_orders
-        .filter((o) => (o.sold_at || "").slice(0, 10) === iso)
-        .reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
-      dayTotals.push(sum);
-    }
-    const maxDay = Math.max(1, ...dayTotals);
     const userFirst = (ctx.session?.user?.full_name || "Janna P. Pa-iman").split(" ")[0];
 
     container.innerHTML = `
@@ -72,15 +164,7 @@
       </div>
 
       <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-top">
-            <span class="kpi-label">Revenue (7 days)</span>
-            <span class="kpi-icon blue">${Icons.currency}</span>
-          </div>
-          <div class="kpi-value mono">${formatMoneyCompact(totalRevenue)}</div>
-          <div class="kpi-meta up">${otcOrders.length} Counter POS · ${onlineOrders.length} Online orders</div>
-        </div>
-
+        <div class="kpi-card" id="sales-kpi"></div>
         <div class="kpi-card">
           <div class="kpi-top">
             <span class="kpi-label">Active Herd &amp; Flock</span>
@@ -110,30 +194,7 @@
       </div>
 
       <div class="dashboard-mid">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">Sales performance</h3>
-              <p class="card-subtitle">Combined Over-the-Counter POS &amp; Online Store revenue (7 days)</p>
-            </div>
-            <span class="badge badge-green mono">+${formatMoneyCompact(dayTotals[6] || 0)} today</span>
-          </div>
-          <div class="bar-chart">
-            ${dayTotals
-              .map((val, idx) => {
-                const hPct = Math.max(8, Math.round((val / maxDay) * 100));
-                return `
-                  <div class="bar-col">
-                    <span class="bar-tooltip">${val > 0 ? formatMoneyCompact(val) : "₱0"}</span>
-                    <div class="bar-fill" style="height:${hPct}%" title="${dayLabels[idx]}: ${formatMoney(val)}"></div>
-                    <span class="bar-label">${dayLabels[idx]}</span>
-                  </div>
-                `;
-              })
-              .join("")}
-          </div>
-        </div>
-
+        <div class="card" id="sales-analysis"></div>
         <div class="card">
           <div class="card-header">
             <div>
@@ -179,7 +240,7 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <h3 class="card-title">Recent transactions</h3>
+              <h3 class="card-title">Recent transactions · All dates</h3>
               <p class="card-subtitle">Over-the-Counter Cashier POS &amp; Online Customer Orders</p>
             </div>
             <a href="#sales" data-nav="sales" style="font-size:12.5px;font-weight:600;">View all</a>
@@ -253,6 +314,7 @@
       </div>
     `;
 
+    mountAnalytics(container, db.sales_orders);
     container.querySelector("#dash-open-pos-btn").addEventListener("click", () => ctx.navigate("pos"));
     container.querySelector("#dash-add-product-btn").addEventListener("click", () => ctx.navigate("products", { openCreate: true }));
     container.querySelectorAll("[data-nav]").forEach((el) => {
