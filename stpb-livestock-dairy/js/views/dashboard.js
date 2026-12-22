@@ -27,50 +27,97 @@
       #sales-analysis .sa-detail{max-height:215px;overflow:auto;margin-top:8px}
       #sales-analysis table{width:100%;font-size:12px;white-space:nowrap}
       #sales-analysis :is(th,td){text-align:left;padding:6px}
+      #sales-analysis .sa-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+      #sales-analysis label{gap:7px;font-size:13px}
+      #sales-analysis :is(input,select){height:41px;border-radius:10px;padding:8px 10px;font-weight:500}
+      #sales-analysis :is(input,select):focus-visible{outline:2px solid #298454;outline-offset:1px}
+      #sales-analysis .sa-chart i{background:linear-gradient(#349367,#1b603d);transform-origin:bottom;max-width:134px}
+      #sales-analysis .sa-chart button[aria-pressed=true] i{background:#12472e}
+      #sales-analysis .sa-chart button{transition:background .16s ease}
+      #filtered-transactions .list-row{flex-wrap:wrap}
+      #sales-kpi .kpi-value{font-size:clamp(19px,1.65vw,28px);overflow-wrap:anywhere}
+      @media(max-width:440px){#sales-analysis{padding:13px}#sales-analysis :is(input,select){padding:6px;font-size:12px}}
+      @media(prefers-reduced-motion:no-preference){
+        @keyframes salesRise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+        @keyframes salesGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+        @keyframes healthFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+        .kpi-grid:has(#sales-kpi) .kpi-card{animation:salesRise .36s ease-out backwards}
+        .kpi-grid:has(#sales-kpi) .kpi-card:nth-child(2){animation-delay:55ms}
+        .kpi-grid:has(#sales-kpi) .kpi-card:nth-child(3){animation-delay:110ms}
+        .kpi-grid:has(#sales-kpi) .kpi-card:nth-child(4){animation-delay:165ms}
+        #sales-kpi .kpi-value,#filtered-transactions,#sales-analysis details[open] .sa-detail{animation:salesRise .28s ease-out}
+        .dashboard-mid:has(#sales-analysis) .progress-fill{transform-origin:left;animation:healthFill .55s ease-out both}
+        #sales-analysis .sa-chart i{animation:salesGrow .46s cubic-bezier(.2,.75,.25,1) var(--delay) backwards}
+      }
       </style>
       <div class="card-header"><h3 class="card-title">Sales analysis</h3><button class="btn btn-secondary btn-sm" type="button" id="sa-reset">Reset</button></div>
       <form class="sa-form">
-      <label>Period<select name="period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="quarter" selected>Previous 3 months</option><option value="all">All loaded dates</option><option value="custom">Custom dates</option></select></label>
       <label>Channel<select name="channel"><option value="">All channels</option><option value="over_the_counter">Counter POS</option><option value="online">Online</option></select></label>
-      <label>Group by<select name="grain"><option value="day">Day</option><option value="month">Month</option></select></label>
+      <label>Group by<select name="grain"><option value="day">Day</option><option value="month" selected>Month</option><option value="year">Year</option></select></label>
       <label>From<input type="date" name="start"></label><label>Through<input type="date" name="end"></label>
       </form>
       <div id="sa-results" aria-live="polite"></div>
-      <p class="card-subtitle">Completed orders by sale date · Manila time · Filters apply to sales analysis and the sales card only.</p>`;
+      <p class="card-subtitle">Completed orders by sale date · Manila time · Sales filters also apply to recent transactions. Inventory and herd counts are current.</p>`;
     const form = root.querySelector("form"), f = form.elements;
     const out = root.querySelector("#sa-results");
-    const rows = orders;
-    const message = msg => {out.textContent=msg;kpi.textContent=msg;};
-    function range(){
-      const period = f.period.value;
-      if(period==="custom") return;
-      if(period==="quarter"){
-        const first=new Date(today.slice(0,7)+"-01T00:00:00Z");
-        f.end.value=shift(first.toISOString().slice(0,10),-1);
-        first.setUTCMonth(first.getUTCMonth()-3);
-        f.start.value=first.toISOString().slice(0,10);
-        f.grain.value="month";
-        return;
-      }
-      const days = rows.filter(o=>Number.isFinite(Date.parse(o.sold_at))).map(o=>iso(new Date(o.sold_at))).sort();
-      f.end.value = period==="all" ? days.at(-1)||today : today;
-      f.start.value = period==="all" ? days[0]||today : shift(today,1-Number(period));
-      f.grain.value = period==="all"||period==="90" ? "month" : "day";
+    const recent = container.querySelector("#filtered-transactions");
+    function showRecent(list) {
+      recent.innerHTML = list.map(x=>x.o)
+      .slice(0, 5)
+              .map((o) => {
+                const channelLabel =
+                  o.order_channel === "over_the_counter"
+                    ? `Counter POS · ${o.cashier_name || "Counter"}`
+                    : o.fulfillment_type === "delivery"
+                    ? "Online Delivery"
+                    : "Online · Pick Up Later";
+                return `
+                  <div class="list-row">
+                    <div>
+                      <div style="font-weight:600;font-size:13.5px;"><span class="mono">${escapeHtml(o.invoice_number)}</span> · ${escapeHtml(o.customer_name || "Walk-in")}</div>
+                      <div style="font-size:12px;color:var(--text-muted);">${formatDateTime(o.sold_at)} · ${escapeHtml(channelLabel)}</div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <strong class="mono" style="font-size:13.5px;">${formatMoney(o.total_amount)}</strong>
+                      <span class="badge ${o.status === "Completed" ? "badge-green" : "badge-blue"}">${escapeHtml(o.status)}</span>
+                    </div>
+                  </div>
+                `;
+              })
+      .join("") || '<p class="card-subtitle">No matching transactions.</p>';
+    }
+    function message(msg) {
+      out.textContent = msg;
+      kpi.innerHTML = '<div class="kpi-label">Completed sales</div><div class="kpi-value">—</div><div class="kpi-meta">Check the date range</div>';
+      showRecent([]);
+    }
+    function reset() {
+      form.reset();
+      f.start.value = shift(today,-89);
+      f.end.value = today;
+      render();
     }
     function render(){
-      if (!rows) return;
       const a=f.start.value,b=f.end.value;
-      if(!a||!b||a>b||a.length!==10||b.length!==10||b==="9999-12-31") return message("Choose a valid start and end date.");
-      const monthly=f.grain.value==="month";
-      const key=d=>monthly?d.slice(0,7):d;
+      const valid = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
+      if(!valid(a)||!valid(b)) return message("Enter both dates.");
+      if(a>b) return message("From must be on or before Through.");
+      const grain = f.grain.value;
+      const key = d => d.slice(0, {day:10,month:7,year:4}[grain]);
+      const caption = k => grain==="year" ? k : new Date(k+(grain==="month"?"-01":"")+"T00:00:00Z")
+        .toLocaleDateString("en-US",{timeZone:"UTC",month:"short",...(grain==="day"?{day:"numeric"}:{year:"numeric"})});
       const buckets=new Map();
-      for(let day=a;day<=b;day=shift(day,1)){
-        if(!buckets.has(key(day))) buckets.set(key(day),0);
-        if(buckets.size>366) return message("Choose a shorter range or group by month.");
+      const cursor = new Date(key(a) + ({day:"",month:"-01",year:"-01-01"}[grain]) + "T00:00:00Z");
+      while(cursor.getTime()<=Date.parse(b)){
+        buckets.set(key(cursor.toISOString()),0);
+        if(buckets.size>366) return message("Choose a shorter range or a larger grouping.");
+        if(grain==="year") cursor.setUTCFullYear(cursor.getUTCFullYear()+1);
+        else if(grain==="month") cursor.setUTCMonth(cursor.getUTCMonth()+1);
+        else cursor.setUTCDate(cursor.getUTCDate()+1);
       }
       const selected=[];
       let total=0;
-      for(const o of rows){
+      for(const o of orders){
         if(o.status!=="Completed" || (f.channel.value && o.order_channel!==f.channel.value)) continue;
         if(!Number.isFinite(Date.parse(o.sold_at)) || o.total_amount==null || !Number.isFinite(Number(o.total_amount))) continue;
         const d=iso(new Date(o.sold_at));
@@ -83,16 +130,17 @@
       selected.sort((x,y)=>Date.parse(y.o.sold_at)-Date.parse(x.o.sold_at));
 
       kpi.innerHTML=`<div class="kpi-top"><span class="kpi-label">Completed sales</span><span class="kpi-icon blue">${Icons.currency}</span></div><div class="kpi-value mono">${money(total)}</div><div class="kpi-meta">${selected.length} orders · ${a} – ${b}</div>`;
+      showRecent(selected);
       if(!selected.length){out.textContent="No completed sales match these filters.";return;}
       const max=Math.max(1,...buckets.values());
       out.innerHTML=`<b>${selected.length} orders · ${money(total/selected.length)} average</b>
         <p class="card-subtitle">Select a bar to inspect its orders. Select again for the full period.</p>
-        <div class="sa-chart">${Array.from(buckets,([k,n])=>`<button type="button" data-bucket="${k}" aria-pressed="false" title="${k} · ${money(n)}"><span>${money(n)}</span><i style="height:${Math.max(0,110*n/max)}px"></i>${monthly?k:k.slice(5)}</button>`).join("")}</div>
+        <div class="sa-chart">${Array.from(buckets,([k,n],index)=>`<button type="button" data-bucket="${k}" aria-pressed="false" title="${k} · ${money(n)}"><span>${money(n)}</span><i style="--delay:${Math.min(index,8)*32}ms;height:${Math.max(0,110*n/max)}px"></i>${caption(k)}</button>`).join("")}</div>
         <details><summary style="cursor:pointer"></summary><div class="sa-detail"></div></details>`;
       const details=out.querySelector("details");
       function show(k){
         const list=k?selected.filter(x=>key(x.d)===k):selected;
-        details.querySelector("summary").textContent=(k||"All dates")+" · "+list.length+" orders · "+money(list.reduce((s,x)=>s+x.cents,0));
+        details.querySelector("summary").textContent=(k?caption(k):"Selected dates")+" · "+list.length+" orders · "+money(list.reduce((s,x)=>s+x.cents,0));
         details.querySelector("div").innerHTML=`<table><thead><tr><th>Date</th><th>Invoice</th><th>Channel</th><th>Amount</th></tr></thead><tbody>${list.map(({d,cents,o})=>`<tr><td>${d}</td><td>${escapeHtml(String(o.invoice_number||"—"))}</td><td>${label(o.order_channel)}</td><td>${money(cents)}</td></tr>`).join("")}</tbody></table>`;
       }
       show("");
@@ -103,15 +151,10 @@
         show(chosen?btn.dataset.bucket:"");details.open=true;
       });
     }
-    form.onsubmit=e=>e.preventDefault();
-    form.onchange=e=>{
-      if(!rows)return;
-      if(e.target===f.period)range();
-      if(e.target===f.start||e.target===f.end)f.period.value="custom";
-      render();
-    };
-    root.querySelector("#sa-reset").onclick=()=>{form.reset();range();render();};
-    range();render();
+    form.onsubmit = e => e.preventDefault();
+    form.oninput = render;
+    root.querySelector("#sa-reset").onclick = reset;
+    reset();
   }
 
   function renderDashboard(container, ctx) {
@@ -240,36 +283,12 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <h3 class="card-title">Recent transactions · All dates</h3>
-              <p class="card-subtitle">Over-the-Counter Cashier POS &amp; Online Customer Orders</p>
+              <h3 class="card-title">Recent transactions</h3>
+              <p class="card-subtitle">Latest five completed orders matching the filters</p>
             </div>
-            <a href="#sales" data-nav="sales" style="font-size:12.5px;font-weight:600;">View all</a>
+            <a href="#sales" data-nav="sales" style="font-size:12.5px;font-weight:600;">All sales</a>
           </div>
-          <div>
-            ${db.sales_orders
-              .slice(0, 5)
-              .map((o) => {
-                const channelLabel =
-                  o.order_channel === "over_the_counter"
-                    ? `Counter POS · ${o.cashier_name}`
-                    : o.fulfillment_type === "delivery"
-                    ? "Online Delivery"
-                    : "Online · Pick Up Later";
-                return `
-                  <div class="list-row">
-                    <div>
-                      <div style="font-weight:600;font-size:13.5px;"><span class="mono">${escapeHtml(o.invoice_number)}</span> · ${escapeHtml(o.customer_name)}</div>
-                      <div style="font-size:12px;color:var(--text-muted);">${formatDateTime(o.sold_at)} · ${escapeHtml(channelLabel)}</div>
-                    </div>
-                    <div style="display:flex;align-items:center;gap:10px;">
-                      <strong class="mono" style="font-size:13.5px;">${formatMoney(o.total_amount)}</strong>
-                      <span class="badge ${o.status === "Completed" ? "badge-green" : "badge-blue"}">${escapeHtml(o.status)}</span>
-                    </div>
-                  </div>
-                `;
-              })
-              .join("")}
-          </div>
+          <div id="filtered-transactions"></div>
         </div>
 
         <div class="card">
