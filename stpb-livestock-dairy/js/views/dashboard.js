@@ -5,7 +5,135 @@
   const STPB = (global.STPB = global.STPB || {});
   const { formatMoneyCompact, formatMoney, formatDateTime, getGreeting, escapeHtml, Icons } = STPB.UI;
 
-  function mountAnalytics(container, orders) {
+  // Use only the completed orders already selected by the dashboard.
+  function mountRankings(container, products) {
+    const panel = container.querySelector("#purchase-insights");
+    const catalog = new Map(products.map(p => [p.id, p]));
+    const number = n => n.toLocaleString("en-PH", { maximumFractionDigits: 2 });
+    const peso = n => formatMoney(n / 100);
+    const percent = (n, d) => d ? number(100 * n / d) + "%" : "—";
+    const clean = s => String(s ?? "").trim().replace(/\s+/g, " ");
+    const count = n => number(n) + (n === 1 ? " order" : " orders");
+    const anonymous = /^(?:walk[ -]?in(?: counter)?(?: buyer| customer)?|online customer|guest(?: customer)?|anonymous|cash customer|unknown|n\/a|counter buyer)$/i;
+
+    panel.innerHTML = `
+      <style>
+        #purchase-insights{margin-bottom:20px;min-width:0}
+        #purchase-insights .pi-heading,#purchase-insights .pi-line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+        #purchase-insights .pi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+        #purchase-insights .pi-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0 16px}
+        #purchase-insights .card{min-width:0;padding:18px}
+        #purchase-insights .pi-stats b{display:block;font-size:21px;margin:6px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+        #purchase-insights small{display:block;font-size:12px;color:var(--text-muted);line-height:1.5}
+        #purchase-insights select{background:var(--bg-card);padding:7px 10px;color:inherit;font:inherit;font-size:13px;border:1px solid var(--border);border-radius:8px}
+        #purchase-insights ol{list-style:none;padding:0;margin:8px 0 12px}
+        #purchase-insights li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;padding:10px 0;font-size:13px;overflow-wrap:anywhere}
+        #purchase-insights .pi-rank{border-radius:7px;background:#eaf4eb;color:#205539;text-align:center;font-weight:600;line-height:24px;height:24px}
+        #purchase-insights .pi-track{height:5px;border-radius:6px;background:#edf1ed;margin-top:7px;overflow:hidden}
+        #purchase-insights .pi-track i{display:block;height:100%;background:#248052;border-radius:inherit;transform-origin:left}
+        #purchase-insights .pi-buyers i{background:#4675ab}
+        @media(prefers-reduced-motion:no-preference){#purchase-insights .pi-track i{animation:healthFill .42s ease-out both}}
+        @media(max-width:1000px){#purchase-insights .pi-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+        @media(max-width:700px){#purchase-insights .pi-lists{grid-template-columns:minmax(0,1fr)}#purchase-insights .card{padding:12px}#purchase-insights .pi-stats b{font-size:17px}}
+      </style>
+      <div class="pi-heading"><h2 class="card-title">Purchase insights</h2><small id="pi-scope"></small></div>
+      <div class="pi-grid pi-stats"></div>
+      <div class="pi-grid pi-lists">
+        <section class="card pi-products">
+          <div class="pi-heading"><h3 class="card-title">Top products</h3>
+            <select aria-label="Rank products by"><option value="orders">Order frequency</option><option value="amount">Item sales</option></select>
+          </div><ol></ol><small></small>
+        </section>
+        <section class="card pi-buyers">
+          <div class="pi-heading"><h3 class="card-title">Top buyers</h3>
+            <select aria-label="Rank buyers by"><option value="amount">Total spent</option><option value="orders">Order frequency</option></select>
+          </div><ol></ol><small></small>
+        </section>
+      </div>`;
+
+    function leaderboard(selector, map, product, empty, note) {
+      const card = panel.querySelector(selector);
+      const sort = card.querySelector("select");
+      const list = card.querySelector("ol");
+      function draw() {
+        const by = sort.value;
+        const top = Array.from(map.values()).sort((a,b) =>
+          b[by]-a[by] || b.orders-a.orders || b.amount-a.amount || a.name.localeCompare(b.name)
+        ).slice(0,5);
+        list.innerHTML = top.map((r,i) => {
+          const metric = by==="amount" ? peso(r.amount) : count(r.orders);
+          const other = by==="amount" ? count(r.orders) : peso(r.amount);
+          const detail = product ? number(r.units/100)+" "+(r.unit || "units") : r.byName ? "Grouped by name" : "Customer account";
+          const width = top[0][by] ? Math.max(0,100*r[by]/top[0][by]) : 0;
+          return `<li><span class="pi-rank">${i+1}</span><div>
+            <div class="pi-line"><strong>${escapeHtml(r.name)}</strong><b>${metric}</b></div>
+            <small>${other} · ${escapeHtml(detail)}</small>
+            <div class="pi-track"><i style="width:${width}%"></i></div>
+          </div></li>`;
+        }).join("");
+        card.lastElementChild.textContent = top.length ? note : empty;
+      }
+      sort.onchange = draw;
+      draw();
+    }
+
+    return function update(list, scope) {
+      const productsSold = new Map(), buyers = new Map();
+      let total=0, online=0, onlineOrders=0, named=0, covered=0, skuCount=0, largest=0;
+      for(const {o,cents} of list) {
+        total += cents;
+        largest = Math.max(largest,cents);
+        if(o.order_channel==="online"){online+=cents; onlineOrders++;}
+        const name=clean(o.customer_name);
+        const id=clean(o.customer_id);
+        if(name && !anonymous.test(name)){
+          const key = id ? "id:"+id : "name:"+name.toLowerCase();
+          const buyer=buyers.get(key) || {name,orders:0,amount:0,byName:!id};
+          buyer.orders++;
+          buyer.amount+=cents;
+          buyers.set(key,buyer);
+          named++;
+        }
+
+        // A sale line may be split across multiple batches of the same product.
+        const basket = new Set();
+        for(const item of Array.isArray(o.items)?o.items:[]){
+          if(!item) continue;
+          const product=catalog.get(item.product_id);
+          const title=clean(product?.name)||clean(item.product_name);
+          const units=Math.round(Number(item.quantity)*100);
+          const amount=Math.round(Number(item.line_total)*100);
+          if(!title || !Number.isFinite(units) || units<=0 || item.line_total==null || !Number.isFinite(amount)) continue;
+          const key=item.product_id || "name:"+title.toLowerCase();
+          const row=productsSold.get(key) || {name:title,unit:clean(product?.unit),orders:0,amount:0,units:0};
+          if(!basket.has(key)) row.orders++;
+          basket.add(key);
+          row.units+=units;
+          row.amount+=amount;
+          productsSold.set(key,row);
+        }
+        if(basket.size){covered++;skuCount+=basket.size;}
+      }
+      const repeat=Array.from(buyers.values()).filter(b=>b.orders>1).length;
+      const n=list.length;
+      panel.querySelector("#pi-scope").textContent=scope+" · "+count(n);
+      const stats=[
+        ["Distinct products",covered?number(productsSold.size):"—",covered?number(skuCount/covered)+" distinct products per basket":"No item details"],
+        ["Repeat buyers",percent(repeat,buyers.size),repeat+" of "+buyers.size+" named buyers ordered again"],
+        ["Online sales share",percent(online,total),peso(online)+" · "+count(onlineOrders)],
+        ["Largest order",n?peso(largest):"—",n?percent(largest,total)+" of completed sales":"No completed orders"]
+      ];
+      panel.querySelector(".pi-stats").innerHTML=stats.map(([title,value,detail])=>
+        `<div class="card"><span class="kpi-label">${title}</span><b>${value}</b><small>${detail}</small></div>`).join("");
+      leaderboard(".pi-products",productsSold,true,"No product lines available for this selection.",
+        "Item details for "+covered+" of "+n+" orders. Item sales exclude order-level fees and discounts.");
+      leaderboard(".pi-buyers",buyers,false,"No named buyers in this selection.",
+        named+" of "+n+" orders have named buyers. Walk-ins excluded. Matching names without account IDs are grouped. Spending includes delivery fees.");
+    };
+  }
+
+  function mountAnalytics(container, orders, products) {
+    const updateRankings = mountRankings(container, products);
     const root = container.querySelector("#sales-analysis");
     const kpi = container.querySelector("#sales-kpi");
     const dateFmt = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Manila"});
@@ -23,7 +151,7 @@
       #sales-analysis .sa-chart{display:flex;gap:5px;overflow:auto;scrollbar-width:thin;padding:8px 0}
       #sales-analysis .sa-chart button{flex:1 0 56px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px;padding:6px 3px;border:0;background:transparent;font:inherit;font-size:11px;color:inherit;cursor:pointer;border-radius:6px;white-space:nowrap}
       #sales-analysis .sa-chart button:is(:hover,[aria-pressed=true]){background:#e2f3e8;color:#15402e}
-      #sales-analysis .sa-chart i{display:block;background:#24734b;width:78%;border-radius:4px 4px 0 0}
+      #sales-analysis .sa-chart i{display:block;background:#24734b;width:44%;border-radius:4px 4px 0 0}
       #sales-analysis .sa-detail{max-height:215px;overflow:auto;margin-top:8px}
       #sales-analysis table{width:100%;font-size:12px;white-space:nowrap}
       #sales-analysis :is(th,td){text-align:left;padding:6px}
@@ -31,13 +159,18 @@
       #sales-analysis label{gap:7px;font-size:13px}
       #sales-analysis :is(input,select){height:41px;border-radius:10px;padding:8px 10px;font-weight:500}
       #sales-analysis :is(input,select):focus-visible{outline:2px solid #298454;outline-offset:1px}
-      #sales-analysis .sa-chart i{background:linear-gradient(#349367,#1b603d);transform-origin:bottom;max-width:134px}
+      #sales-analysis .sa-chart i{background:linear-gradient(#349367,#1b603d);transform-origin:bottom;max-width:44px}
       #sales-analysis .sa-chart button[aria-pressed=true] i{background:#12472e}
       #sales-analysis .sa-chart button{transition:background .16s ease}
       #filtered-transactions .list-row{flex-wrap:wrap}
       #sales-kpi .kpi-value{font-size:clamp(19px,1.65vw,28px);overflow-wrap:anywhere}
       @media(max-width:440px){#sales-analysis{padding:13px}#sales-analysis :is(input,select){padding:6px;font-size:12px}}
       @media(prefers-reduced-motion:no-preference){
+        @keyframes metricReveal{from{transform:translateY(6px);opacity:.18;filter:blur(2px)}to{transform:translateY(0);opacity:1;filter:none}}
+        .kpi-grid:has(#sales-kpi) .kpi-value,#purchase-insights .pi-stats b{animation:metricReveal .42s cubic-bezier(.2,.75,.25,1) backwards;font-variant-numeric:tabular-nums}
+        #purchase-insights .pi-stats .card:nth-child(2) b{animation-delay:45ms}
+        #purchase-insights .pi-stats .card:nth-child(3) b{animation-delay:90ms}
+        #purchase-insights .pi-stats .card:nth-child(4) b{animation-delay:135ms}
         @keyframes salesRise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
         @keyframes salesGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
         @keyframes healthFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
@@ -45,7 +178,7 @@
         .kpi-grid:has(#sales-kpi) .kpi-card:nth-child(2){animation-delay:55ms}
         .kpi-grid:has(#sales-kpi) .kpi-card:nth-child(3){animation-delay:110ms}
         .kpi-grid:has(#sales-kpi) .kpi-card:nth-child(4){animation-delay:165ms}
-        #sales-kpi .kpi-value,#filtered-transactions,#sales-analysis details[open] .sa-detail{animation:salesRise .28s ease-out}
+        #filtered-transactions,#sales-analysis details[open] .sa-detail{animation:salesRise .28s ease-out}
         .dashboard-mid:has(#sales-analysis) .progress-fill{transform-origin:left;animation:healthFill .55s ease-out both}
         #sales-analysis .sa-chart i{animation:salesGrow .46s cubic-bezier(.2,.75,.25,1) var(--delay) backwards}
       }
@@ -90,6 +223,7 @@
       out.textContent = msg;
       kpi.innerHTML = '<div class="kpi-label">Completed sales</div><div class="kpi-value">—</div><div class="kpi-meta">Check the date range</div>';
       showRecent([]);
+      updateRankings([], "Check dates");
     }
     function reset() {
       form.reset();
@@ -131,7 +265,7 @@
 
       kpi.innerHTML=`<div class="kpi-top"><span class="kpi-label">Completed sales</span><span class="kpi-icon blue">${Icons.currency}</span></div><div class="kpi-value mono">${money(total)}</div><div class="kpi-meta">${selected.length} orders · ${a} – ${b}</div>`;
       showRecent(selected);
-      if(!selected.length){out.textContent="No completed sales match these filters.";return;}
+      if(!selected.length){updateRankings([], "No matching orders");out.textContent="No completed sales match these filters.";return;}
       const max=Math.max(1,...buckets.values());
       out.innerHTML=`<b>${selected.length} orders · ${money(total/selected.length)} average</b>
         <p class="card-subtitle">Select a bar to inspect its orders. Select again for the full period.</p>
@@ -140,6 +274,8 @@
       const details=out.querySelector("details");
       function show(k){
         const list=k?selected.filter(x=>key(x.d)===k):selected;
+        const channel = f.channel.selectedOptions[0].textContent;
+        updateRankings(list, (k || (a+" – "+b))+" · "+channel);
         details.querySelector("summary").textContent=(k?caption(k):"Selected dates")+" · "+list.length+" orders · "+money(list.reduce((s,x)=>s+x.cents,0));
         details.querySelector("div").innerHTML=`<table><thead><tr><th>Date</th><th>Invoice</th><th>Channel</th><th>Amount</th></tr></thead><tbody>${list.map(({d,cents,o})=>`<tr><td>${d}</td><td>${escapeHtml(String(o.invoice_number||"—"))}</td><td>${label(o.order_channel)}</td><td>${money(cents)}</td></tr>`).join("")}</tbody></table>`;
       }
@@ -279,6 +415,8 @@
         </div>
       </div>
 
+      <section id="purchase-insights" aria-label="Purchase insights"></section>
+
       <div class="dashboard-bot">
         <div class="card">
           <div class="card-header">
@@ -333,7 +471,7 @@
       </div>
     `;
 
-    mountAnalytics(container, db.sales_orders);
+    mountAnalytics(container, db.sales_orders, db.products);
     container.querySelector("#dash-open-pos-btn").addEventListener("click", () => ctx.navigate("pos"));
     container.querySelector("#dash-add-product-btn").addEventListener("click", () => ctx.navigate("products", { openCreate: true }));
     container.querySelectorAll("[data-nav]").forEach((el) => {
